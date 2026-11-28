@@ -1,5 +1,6 @@
 import React, { useMemo } from 'react';
 import { FlatList, Image, Pressable, StyleSheet, View } from 'react-native';
+import { NutriScoreBadge } from '../components/NutriScoreBadge';
 import { Text } from '../components/Text';
 import { daysUntil, formatFR, urgencyOf } from '../dates';
 import { radius, urgencyColor, urgencySoft, useTheme } from '../theme';
@@ -127,11 +128,14 @@ export function InventoryScreen({ items, emptyText, onEdit, onUse }: Props) {
                 <Text style={[styles.name, { color: theme.text }]} numberOfLines={2}>
                   {item.name}
                 </Text>
-                <Text style={{ color: theme.muted, fontSize: 13 }} numberOfLines={1}>
-                  {item.brand ? `${item.brand}, ` : ''}
-                  {item.category ? CATEGORY_LABEL[item.category] : 'Produit'}
-                  {item.quantity > 1 ? `, ×${item.quantity}` : ''}
-                </Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                  <Text style={{ color: theme.muted, fontSize: 13, flexShrink: 1 }} numberOfLines={1}>
+                    {item.brand ? `${item.brand}, ` : ''}
+                    {item.category ? CATEGORY_LABEL[item.category] : 'Produit'}
+                    {item.quantity > 1 ? `, ×${item.quantity}` : ''}
+                  </Text>
+                  {item.nutriscore ? <NutriScoreBadge grade={item.nutriscore} compact /> : null}
+                </View>
                 <View style={[styles.track, { backgroundColor: theme.fill }]}>
                   <View style={[styles.fill, { backgroundColor: color, width: `${Math.round(meter * 100)}%` }]} />
                 </View>
@@ -164,7 +168,7 @@ export function InventoryScreen({ items, emptyText, onEdit, onUse }: Props) {
                 { backgroundColor: pressed ? theme.primary : urgencySoft(theme, 'ok') },
               ]}
             >
-              <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 13 }}>Utilisé</Text>
+              <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 13 }}>Terminé</Text>
             </Pressable>
           </View>
         );

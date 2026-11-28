@@ -49,6 +49,8 @@ const K = {
   lardons: ['lardon', 'bacon', 'poitrine fumee', 'poitrine salee'],
   pates: ['pates', 'spaghetti', 'tagliatelle', 'penne', 'coquillette', 'macaroni', 'fusilli', 'torsade'],
   tomate: ['tomate', 'coulis', 'passata'],
+  /** Tomates entières seulement : une sauce ou un coulis n'est pas une tomate fraîche. */
+  tomateFraiche: ['tomate'],
   creme: ['creme'],
   lait: ['lait'],
   beurre: ['beurre'],
@@ -82,7 +84,7 @@ const CORE_RECIPES: Recipe[] = [
       opt('Fromage', K.fromage),
       opt('Jambon', K.jambon),
       opt('Champignons', K.champignon),
-      opt('Tomate', K.tomate),
+      opt('Tomate', K.tomateFraiche),
       opt('Oignon', K.oignon),
       staple('Sel, poivre, huile ou beurre'),
     ],
@@ -181,7 +183,7 @@ const CORE_RECIPES: Recipe[] = [
     servings: 3,
     ingredients: [
       req('Courgettes', K.courgette),
-      req('Tomates', K.tomate),
+      req('Tomates', K.tomateFraiche),
       req('Poivrons', K.poivron),
       opt('Aubergine', K.aubergine),
       opt('Oignon', K.oignon),
@@ -292,7 +294,7 @@ const CORE_RECIPES: Recipe[] = [
     servings: 2,
     ingredients: [
       req('Salade', K.salade),
-      req('Tomates', K.tomate),
+      req('Tomates', K.tomateFraiche),
       opt('Œuf dur', K.oeuf),
       opt('Thon', ['thon']),
       opt('Maïs', ['mais']),
@@ -457,7 +459,7 @@ export function suggestRecipes(allItems: FoodItem[], limit = 20): RecipeSuggesti
       const best = items
         .filter(({ text, kind }) =>
           // Un produit fini ne sert que pour les ingrédients de son type ; un produit brut est repéré par son nom.
-          kind ? kindSatisfies(kind, ing.keywords) : ing.keywords.some((k) => hasKeyword(text, k)),
+          kind ? kindSatisfies(kind, ing.keywords, text) : ing.keywords.some((k) => hasKeyword(text, k)),
         )
         .sort((a, b) => daysUntil(a.item.expiryDate) - daysUntil(b.item.expiryDate))[0]?.item;
 

@@ -7,7 +7,7 @@ import type { Category, FoodItem } from './types';
  * On détecte donc son TYPE au moment de l'ajout (nom + catégories Open Food Facts), et les recettes
  * ne l'utilisent que pour les ingrédients de ce type (un yaourt pour « Yaourt nature », par exemple).
  */
-export type ProductKind = 'sauce' | 'yaourt' | 'dessert' | 'compote' | 'boisson' | 'glace' | 'biscuit' | 'plat' | 'tartinable';
+export type ProductKind = 'sauce' | 'yaourt' | 'dessert' | 'compote' | 'boisson' | 'glace' | 'biscuit' | 'plat' | 'tartinable' | 'pates' | 'fromage';
 
 interface KindRule {
   kind: ProductKind;
@@ -57,6 +57,20 @@ const RULES: KindRule[] = [
     satisfies: ['plat'],
   },
   {
+    // Pâtes (même aux légumes ou à la tomate) : « Torti tomates & épinards » n'est ni une tomate ni un épinard.
+    kind: 'pates',
+    names: ['pates', 'torti', 'tortellini', 'tortelloni', 'ravioli', 'spaghetti', 'spaghettis', 'tagliatelle', 'penne', 'coquillettes', 'macaroni', 'fusilli', 'farfalle', 'linguine', 'rigatoni', 'torsades', 'vermicelles'],
+    tags: ['en:pastas', 'en:dry-pastas', 'en:fresh-pastas', 'en:stuffed-pastas'],
+    satisfies: ['pates', 'spaghetti', 'tagliatelle', 'penne', 'coquillette', 'macaroni', 'fusilli', 'torsade'],
+  },
+  {
+    // Fromages à tartiner et portions : ce sont des fromages, pas de la crème.
+    kind: 'fromage',
+    names: ['kiri', 'vache qui rit', 'babybel', 'boursin', 'philadelphia', 'saint moret', 'st moret', 'apericube', 'carre frais', 'fromage fondu', 'fromage a tartiner', 'tartare', 'madame loik'],
+    tags: [],
+    satisfies: ['fromage'],
+  },
+  {
     // Sauces et condiments : une sauce tomate n'est ni une tomate ni un légume frais.
     kind: 'sauce',
     names: ['sauce', 'coulis', 'passata', 'ketchup', 'mayonnaise', 'moutarde', 'pesto', 'concentre de tomate', 'vinaigrette', 'bolognaise', 'carbonara'],
@@ -101,10 +115,24 @@ export function guessKind(name: string, offTags: string[] = []): ProductKind | u
   return undefined;
 }
 
-/** Un produit fini peut-il servir pour cet ingrédient de recette ? */
-export function kindSatisfies(kind: ProductKind, ingredientKeywords: string[]): boolean {
+/** Pour une sauce, un mot-clé d'ingrédient n'est valable que si le nom du produit le justifie (un pesto n'est pas un coulis de tomate). */
+function sauceMatches(k: string, text: string): boolean {
+  if (k === 'sauce') return true;
+  if (k === 'coulis' || k === 'passata') {
+    return ['tomate', 'coulis', 'passata', 'bolognaise', 'concentre'].some((w) => hasKeyword(text, w));
+  }
+  return hasKeyword(text, k);
+}
+
+/** Un produit fini peut-il servir pour cet ingrédient de recette ? `name` affine le cas des sauces. */
+export function kindSatisfies(kind: ProductKind, ingredientKeywords: string[], name?: string): boolean {
   const rule = RULES.find((r) => r.kind === kind);
-  return !!rule && ingredientKeywords.some((k) => rule.satisfies.includes(k));
+  if (!rule) return false;
+  const hits = ingredientKeywords.filter((k) => rule.satisfies.includes(k));
+  if (hits.length === 0) return false;
+  if (kind !== 'sauce' || name === undefined) return true;
+  const text = normalize(name);
+  return hits.some((k) => sauceMatches(k, text));
 }
 
 /** Catégorie d'affichage d'un produit fini (un yaourt aux fraises est un produit laitier, pas un fruit). */
@@ -112,6 +140,7 @@ export function categoryForKind(kind: ProductKind): Category {
   switch (kind) {
     case 'yaourt':
     case 'dessert':
+    case 'fromage':
       return 'laitier';
     case 'boisson':
       return 'boisson';
@@ -128,6 +157,7 @@ export function categoryForKind(kind: ProductKind): Category {
 export function upgradeItem(item: FoodItem): FoodItem {
   const kind = item.kind ?? guessKind(item.name);
   if (!kind) return item;
+  if (item.categoryManual) return item.kind === kind ? item : { ...item, kind };
   const category = categoryForKind(kind);
   return item.kind === kind && item.category === category ? item : { ...item, kind, category };
 }

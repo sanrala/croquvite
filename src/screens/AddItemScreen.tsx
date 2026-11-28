@@ -32,6 +32,7 @@ export interface ItemFormData {
   barcode?: string;
   imageUrl?: string;
   category: Category;
+  categoryManual?: boolean;
   categoryTags: string[];
   kind?: ProductKind;
   /** Nutri-Score Open Food Facts (A à E), absent si non noté. */
@@ -144,10 +145,16 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
   );
   const [lookup, setLookup] = useState<LookupState>('idle');
 
+  const [manualCat, setManualCat] = useState<Category | undefined>(
+    editing?.categoryManual ? editing.category : undefined,
+  );
+  const [showCats, setShowCats] = useState(false);
+
   const category: Category =
-    editing && name.trim() === editing.name
+    manualCat ??
+    (editing && name.trim() === editing.name
       ? (editing.category ?? guessCategory(name))
-      : guessCategory(name, offTags);
+      : guessCategory(name, offTags));
 
   // Date d'expiration suggérée tant que l'utilisateur ne l'a pas choisie lui-même.
   useEffect(() => {
@@ -240,6 +247,7 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
       barcode: code,
       imageUrl,
       category,
+      categoryManual: manualCat ? true : undefined,
       categoryTags: offTags,
       kind: guessKind(trimmed, offTags),
       nutriscore,
@@ -280,6 +288,11 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
             <Text display style={{ color: theme.text, fontSize: 17, fontWeight: '700' }}>
               {CATEGORY_LABEL[category]}
             </Text>
+            <Pressable onPress={() => setShowCats((v) => !v)} accessibilityRole="button" accessibilityLabel="Changer la catégorie">
+              <Text style={{ color: theme.primary, fontSize: 13, fontWeight: '600' }}>
+                {showCats ? 'Fermer' : 'Changer la catégorie'}
+              </Text>
+            </Pressable>
             {code ? <Text style={{ color: theme.muted, fontSize: 12 }}>Code-barres : {code}</Text> : null}
             {nutriscore ? (
               <Pressable onPress={() => onOpenInfo?.('nutriscore')} disabled={!onOpenInfo} accessibilityRole="button" accessibilityHint="Ouvre l'explication du Nutri-Score">
@@ -289,6 +302,32 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
             {lookup === 'loading' && <ActivityIndicator size="small" color={theme.primary} style={{ alignSelf: 'flex-start' }} />}
           </View>
         </View>
+        {showCats && (
+          <View style={styles.catRow}>
+            {(Object.keys(CATEGORY_LABEL) as Category[]).map((c) => {
+              const on = c === category;
+              return (
+                <Pressable
+                  key={c}
+                  onPress={() => {
+                    setManualCat(c);
+                    setShowCats(false);
+                  }}
+                  accessibilityRole="button"
+                  accessibilityState={{ selected: on }}
+                  style={[
+                    styles.catChip,
+                    { backgroundColor: on ? theme.primary : theme.fill },
+                  ]}
+                >
+                  <Text style={{ color: on ? '#FFFFFF' : theme.text, fontSize: 13, fontWeight: '600' }}>
+                    {CATEGORY_EMOJI[c]} {CATEGORY_LABEL[c]}
+                  </Text>
+                </Pressable>
+              );
+            })}
+          </View>
+        )}
 
         {lookup === 'found' && !editing && (
           <Text style={{ color: theme.ok }}>Produit reconnu — vérifiez le nom si besoin.</Text>
@@ -405,6 +444,8 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
 }
 
 const styles = StyleSheet.create({
+  catRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  catChip: { paddingHorizontal: 12, paddingVertical: 8, borderRadius: 999 },
   content: { padding: 20, gap: 8, paddingBottom: 56, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
   title: { fontSize: 28, fontWeight: '800', letterSpacing: -0.4, marginBottom: 8 },
   hero: { flexDirection: 'row', alignItems: 'center', gap: 16, padding: 14, borderRadius: radius.sheet },

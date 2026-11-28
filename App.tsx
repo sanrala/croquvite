@@ -360,6 +360,7 @@ export default function App() {
       brand: data.brand,
       imageUrl: data.imageUrl,
       category: data.category,
+      categoryManual: data.categoryManual || undefined,
       kind: data.kind,
       nutriscore: data.nutriscore,
       reminderDate: data.reminderDate,
