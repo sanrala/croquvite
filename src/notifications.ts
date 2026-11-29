@@ -1,6 +1,6 @@
 import AsyncStorage from '@react-native-async-storage/async-storage';
 import * as Notifications from 'expo-notifications';
-import { Platform } from 'react-native';
+import { Linking, Platform } from 'react-native';
 import { planReminders } from './reminderLogic';
 import { NotifMap, notifSignature, planNotifications } from './syncLogic';
 import { FoodItem } from './types';
@@ -67,6 +67,9 @@ async function loadMap(): Promise<NotifMap> {
 }
 
 async function reconcile(items: FoodItem[]): Promise<void> {
+  // Le canal Android doit exister avant la première planification ; sans autorisation, on réessaiera plus tard.
+  const allowed = await ensureNotificationPermission().catch(() => false);
+  if (!allowed) return;
   const map = await loadMap();
   const plan = planNotifications(items, map);
 
@@ -104,4 +107,39 @@ export function syncNotifications(items: FoodItem[]): Promise<void> {
   if (Platform.OS === 'web') return Promise.resolve();
   queue = queue.then(() => reconcile(items)).catch(() => {});
   return queue;
+}
+
+export interface NotificationStatus {
+  supported: boolean;
+  granted: boolean;
+  /** false quand le système n'affichera plus la demande : il faut passer par les réglages. */
+  canAskAgain: boolean;
+  scheduled: number;
+}
+
+export async function getNotificationStatus(): Promise<NotificationStatus> {
+  if (Platform.OS === 'web') return { supported: false, granted: false, canAskAgain: false, scheduled: 0 };
+  const [perm, list] = await Promise.all([
+    Notifications.getPermissionsAsync(),
+    Notifications.getAllScheduledNotificationsAsync().catch(() => []),
+  ]);
+  return { supported: true, granted: perm.granted, canAskAgain: perm.canAskAgain, scheduled: list.length };
+}
+
+/** Réaffiche la demande d'autorisation (Android 13+, iOS) ; retourne true si accordée. */
+export async function requestNotificationPermission(): Promise<boolean> {
+  return ensureNotificationPermission().catch(() => false);
+}
+
+export function openSystemSettings(): void {
+  void Linking.openSettings().catch(() => {});
+}
+
+/** Notification de test dans 5 secondes, pour vérifier que l'appareil les affiche bien. */
+export async function sendTestNotification(): Promise<void> {
+  await ensureNotificationPermission();
+  await Notifications.scheduleNotificationAsync({
+    content: { title: 'Croqu’Vite', body: 'Les rappels fonctionnent sur cet appareil.' },
+    trigger: { type: Notifications.SchedulableTriggerInputTypes.TIME_INTERVAL, seconds: 5, channelId: CHANNEL_ID },
+  });
 }

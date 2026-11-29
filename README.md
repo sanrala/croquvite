@@ -119,3 +119,13 @@ src/screens/                 Scanner (+ version web), Ajout, Inventaire, Recette
 - **Notifications sur iPhone depuis le site** : nécessite un serveur d'envoi (Firebase Cloud Functions, plan payant) ; en attendant, rappels sur l'appli mobile.
 - Connexion Google dans l'appli mobile, vérification de l'e-mail à l'inscription.
 - Lecture de la date d'expiration par la caméra (OCR).
+
+## Refaire l'APK (après chaque modification du code)
+
+1. Dans `app.json`, augmentez `android.versionCode` (1, puis 2, 3…) et, si vous voulez, `version`. Sans cela Android refuse d'installer par-dessus l'ancienne version.
+2. Dans le dossier du projet : `npm install` (une seule fois ou après changement de dépendances).
+3. `npx eas-cli login` (compte gratuit sur expo.dev, une seule fois).
+4. `npx eas-cli build --platform android --profile preview`. Le profil `preview` de `eas.json` produit un **APK**.
+5. À la fin, EAS affiche un lien et un QR code : ouvrez-le sur le téléphone ou la tablette, téléchargez le `.apk` puis installez-le (autoriser « sources inconnues » la première fois).
+
+Le build se fait sur les serveurs d'Expo (file d'attente gratuite, 10 à 20 minutes). Vos données restent sur l'appareil ou dans votre compte : réinstaller par-dessus conserve les produits.

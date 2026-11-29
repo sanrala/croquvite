@@ -99,6 +99,10 @@ export const radius = { sheet: 24, control: 14, thumb: 14, pill: 999 };
 
 /** Largeur maximale du contenu sur grand écran (ordinateur, tablette). */
 export const MAX_WIDTH = 680;
+/** Largeur de la liste principale sur tablette et ordinateur (deux colonnes). */
+export const WIDE_MAX_WIDTH = 1040;
+/** Seuil à partir duquel on passe en mode tablette. */
+export const WIDE_BREAKPOINT = 840;
 
 function injectWebAssets() {
   if (Platform.OS !== 'web' || typeof document === 'undefined') return;

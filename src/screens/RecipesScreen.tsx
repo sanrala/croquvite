@@ -1,9 +1,9 @@
 import React, { useMemo, useState } from 'react';
-import { Pressable, ScrollView, StyleSheet, Switch, View } from 'react-native';
+import { Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
 import { Text } from '../components/Text';
 import { daysUntil } from '../dates';
 import { RecipeLine, suggestRecipes } from '../recipes';
-import { radius, useTheme } from '../theme';
+import { radius, useTheme, WIDE_BREAKPOINT } from '../theme';
 import { FoodItem } from '../types';
 
 interface Props {
@@ -37,6 +37,22 @@ export function RecipesScreen({ items, onAddToShopping }: Props) {
     if (status === 'missing') return theme.danger;
     return theme.muted;
   };
+
+  const { width } = useWindowDimensions();
+  const wide = width >= WIDE_BREAKPOINT;
+  /** Tablette : deux colonnes indépendantes (une recette dépliée n'étire pas sa voisine). */
+  const layoutCards = (cards: React.ReactNode[]) =>
+    wide ? (
+      <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
+        {[0, 1].map((c) => (
+          <View key={c} style={{ flex: 1, gap: 12 }}>
+            {cards.filter((_, i) => i % 2 === c)}
+          </View>
+        ))}
+      </View>
+    ) : (
+      cards
+    );
 
   return (
     <ScrollView contentContainerStyle={styles.content}>
@@ -84,7 +100,7 @@ export function RecipesScreen({ items, onAddToShopping }: Props) {
         </View>
       )}
 
-      {suggestions.map((s) => {
+      {layoutCards(suggestions.map((s) => {
         const open = openId === s.recipe.id;
         const ready = s.missing.length === 0;
         return (
@@ -165,7 +181,7 @@ export function RecipesScreen({ items, onAddToShopping }: Props) {
             )}
           </View>
         );
-      })}
+      }))}
     </ScrollView>
   );
 }

@@ -1,9 +1,10 @@
 import React, { useMemo } from 'react';
-import { FlatList, Image, Pressable, StyleSheet, View } from 'react-native';
+import { FlatList, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { NutriScoreBadge } from '../components/NutriScoreBadge';
 import { Text } from '../components/Text';
 import { daysUntil, formatFR, urgencyOf } from '../dates';
-import { radius, urgencyColor, urgencySoft, useTheme } from '../theme';
+import { produceEmoji } from '../produce';
+import { radius, urgencyColor, urgencySoft, useTheme, WIDE_BREAKPOINT } from '../theme';
 import { CATEGORY_EMOJI, CATEGORY_LABEL, FoodItem } from '../types';
 
 interface Props {
@@ -16,7 +17,8 @@ interface Props {
 
 type Row =
   | { type: 'header'; key: string; title: string; count: number }
-  | { type: 'item'; key: string; item: FoodItem; first: boolean; last: boolean };
+  | { type: 'item'; key: string; item: FoodItem; first: boolean; last: boolean }
+  | { type: 'pair'; key: string; items: FoodItem[] };
 
 /** Grand chiffre du compte à rebours et son unité. */
 function countdown(iso: string): { value: string; unit: string } {
@@ -28,6 +30,8 @@ function countdown(iso: string): { value: string; unit: string } {
 
 export function InventoryScreen({ items, emptyText, onEdit, onUse }: Props) {
   const theme = useTheme();
+  const { width } = useWindowDimensions();
+  const wide = width >= WIDE_BREAKPOINT;
 
   const { rows, attention } = useMemo(() => {
     const sorted = [...items].sort((a, b) => a.expiryDate.localeCompare(b.expiryDate));
@@ -37,6 +41,13 @@ export function InventoryScreen({ items, emptyText, onEdit, onUse }: Props) {
     const push = (key: string, title: string, list: FoodItem[]) => {
       if (list.length === 0) return;
       out.push({ type: 'header', key: `h-${key}`, title, count: list.length });
+      if (wide) {
+        // Tablette / ordinateur : deux cartes par ligne, chacune autonome.
+        for (let i = 0; i < list.length; i += 2) {
+          out.push({ type: 'pair', key: `p-${list[i].id}`, items: list.slice(i, i + 2) });
+        }
+        return;
+      }
       list.forEach((item, idx) =>
         out.push({ type: 'item', key: item.id, item, first: idx === 0, last: idx === list.length - 1 }),
       );
@@ -44,7 +55,89 @@ export function InventoryScreen({ items, emptyText, onEdit, onUse }: Props) {
     push('soon', 'À consommer vite', soon);
     push('later', soon.length > 0 ? 'Plus tard' : 'Tout est frais', later);
     return { rows: out, attention: soon.length };
-  }, [items]);
+  }, [items, wide]);
+
+  const renderCard = (item: FoodItem, first: boolean, last: boolean) => {
+    const urgency = urgencyOf(item.expiryDate);
+    const color = urgencyColor(theme, urgency);
+    const n = daysUntil(item.expiryDate);
+    const meter = Math.max(0.06, Math.min(1, n / 14));
+    const cd = countdown(item.expiryDate);
+    const emoji = (!item.barcode && produceEmoji(item.name)) || CATEGORY_EMOJI[item.category ?? 'autre'];
+
+    return (
+      <View
+        style={[
+          styles.row,
+          { backgroundColor: theme.card, borderBottomColor: theme.border },
+          first && styles.rowFirst,
+          last ? styles.rowLast : styles.rowDivider,
+        ]}
+      >
+        <Pressable
+          onPress={() => onEdit(item)}
+          accessibilityLabel={`Modifier ${item.name}`}
+          style={styles.main}
+        >
+          {item.imageUrl ? (
+            <View style={[styles.thumb, { backgroundColor: '#FFFFFF', borderColor: theme.border, borderWidth: 1 }]}>
+              <Image source={{ uri: item.imageUrl }} style={styles.thumbImg} resizeMode="contain" />
+            </View>
+          ) : (
+            <View style={[styles.thumb, { backgroundColor: theme.fill }]}>
+              <Text style={{ fontSize: 26 }}>{emoji}</Text>
+            </View>
+          )}
+
+          <View style={styles.info}>
+            <Text style={[styles.name, { color: theme.text }]} numberOfLines={2}>
+              {item.name}
+            </Text>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <Text style={{ color: theme.muted, fontSize: 13, flexShrink: 1 }} numberOfLines={1}>
+                {item.brand ? `${item.brand}, ` : ''}
+                {item.category ? CATEGORY_LABEL[item.category] : 'Produit'}
+                {item.quantity > 1 ? `, ×${item.quantity}` : ''}
+              </Text>
+              {item.nutriscore ? <NutriScoreBadge grade={item.nutriscore} compact /> : null}
+            </View>
+            <View style={[styles.track, { backgroundColor: theme.fill }]}>
+              <View style={[styles.fill, { backgroundColor: color, width: `${Math.round(meter * 100)}%` }]} />
+            </View>
+            <Text style={{ color: theme.muted, fontSize: 12 }} numberOfLines={1}>
+              {n < 0 ? 'Périmé le ' : 'Avant le '}
+              {formatFR(item.expiryDate)}
+            </Text>
+            {item.reminderDate ? (
+              <Text style={{ color: theme.muted, fontSize: 12 }} numberOfLines={1}>
+                🔔 Rappel le {formatFR(item.reminderDate)}
+              </Text>
+            ) : null}
+          </View>
+
+          <View style={styles.count}>
+            <Text display style={[styles.countValue, { color }]}>
+              {n < 0 ? `−${cd.value}` : cd.value}
+            </Text>
+            <Text style={{ color: theme.muted, fontSize: 11, textAlign: 'center' }} numberOfLines={1}>
+              {cd.unit}
+            </Text>
+          </View>
+        </Pressable>
+
+        <Pressable
+          accessibilityLabel={`Retirer ${item.name}`}
+          onPress={() => onUse(item)}
+          style={({ pressed }) => [
+            styles.use,
+            { backgroundColor: pressed ? theme.primary : urgencySoft(theme, 'ok') },
+          ]}
+        >
+          <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 13 }}>Terminé</Text>
+        </Pressable>
+      </View>
+    );
+  };
 
   return (
     <FlatList
@@ -92,93 +185,27 @@ export function InventoryScreen({ items, emptyText, onEdit, onUse }: Props) {
           );
         }
 
-        const { item, first, last } = row;
-        const urgency = urgencyOf(item.expiryDate);
-        const color = urgencyColor(theme, urgency);
-        const n = daysUntil(item.expiryDate);
-        const meter = Math.max(0.06, Math.min(1, n / 14));
-        const cd = countdown(item.expiryDate);
-        const emoji = CATEGORY_EMOJI[item.category ?? 'autre'];
-
-        return (
-          <View
-            style={[
-              styles.row,
-              { backgroundColor: theme.card, borderBottomColor: theme.border },
-              first && styles.rowFirst,
-              last ? styles.rowLast : styles.rowDivider,
-            ]}
-          >
-            <Pressable
-              onPress={() => onEdit(item)}
-              accessibilityLabel={`Modifier ${item.name}`}
-              style={styles.main}
-            >
-              {item.imageUrl ? (
-                <View style={[styles.thumb, { backgroundColor: '#FFFFFF', borderColor: theme.border, borderWidth: 1 }]}>
-                  <Image source={{ uri: item.imageUrl }} style={styles.thumbImg} resizeMode="contain" />
+        if (row.type === 'pair') {
+          return (
+            <View style={styles.pair}>
+              {row.items.map((it) => (
+                <View key={it.id} style={{ flex: 1 }}>
+                  {renderCard(it, true, true)}
                 </View>
-              ) : (
-                <View style={[styles.thumb, { backgroundColor: theme.fill }]}>
-                  <Text style={{ fontSize: 26 }}>{emoji}</Text>
-                </View>
-              )}
-
-              <View style={styles.info}>
-                <Text style={[styles.name, { color: theme.text }]} numberOfLines={2}>
-                  {item.name}
-                </Text>
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <Text style={{ color: theme.muted, fontSize: 13, flexShrink: 1 }} numberOfLines={1}>
-                    {item.brand ? `${item.brand}, ` : ''}
-                    {item.category ? CATEGORY_LABEL[item.category] : 'Produit'}
-                    {item.quantity > 1 ? `, ×${item.quantity}` : ''}
-                  </Text>
-                  {item.nutriscore ? <NutriScoreBadge grade={item.nutriscore} compact /> : null}
-                </View>
-                <View style={[styles.track, { backgroundColor: theme.fill }]}>
-                  <View style={[styles.fill, { backgroundColor: color, width: `${Math.round(meter * 100)}%` }]} />
-                </View>
-                <Text style={{ color: theme.muted, fontSize: 12 }} numberOfLines={1}>
-                  {n < 0 ? 'Périmé le ' : 'Avant le '}
-                  {formatFR(item.expiryDate)}
-                </Text>
-                {item.reminderDate ? (
-                  <Text style={{ color: theme.muted, fontSize: 12 }} numberOfLines={1}>
-                    🔔 Rappel le {formatFR(item.reminderDate)}
-                  </Text>
-                ) : null}
-              </View>
-
-              <View style={styles.count}>
-                <Text display style={[styles.countValue, { color }]}>
-                  {n < 0 ? `−${cd.value}` : cd.value}
-                </Text>
-                <Text style={{ color: theme.muted, fontSize: 11, textAlign: 'center' }} numberOfLines={1}>
-                  {cd.unit}
-                </Text>
-              </View>
-            </Pressable>
-
-            <Pressable
-              accessibilityLabel={`Retirer ${item.name}`}
-              onPress={() => onUse(item)}
-              style={({ pressed }) => [
-                styles.use,
-                { backgroundColor: pressed ? theme.primary : urgencySoft(theme, 'ok') },
-              ]}
-            >
-              <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 13 }}>Terminé</Text>
-            </Pressable>
-          </View>
-        );
+              ))}
+              {row.items.length === 1 && <View style={{ flex: 1 }} />}
+            </View>
+          );
+        }
+        return renderCard(row.item, row.first, row.last);
       }}
     />
   );
 }
 
 const styles = StyleSheet.create({
-  list: { paddingHorizontal: 16, paddingBottom: 190 },
+  pair: { flexDirection: 'row', gap: 12, marginBottom: 12 },
+  list: { paddingHorizontal: 16, paddingBottom: 230 },
   summary: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 4, paddingBottom: 8 },
   summaryBig: { fontSize: 56, fontWeight: '800', lineHeight: 60, minWidth: 44, textAlign: 'center' },
   summaryTitle: { fontSize: 20, fontWeight: '700', lineHeight: 24 },

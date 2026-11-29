@@ -20,6 +20,7 @@ import { addDays, formatFR, parseISODate, startOfToday, toISODate } from '../dat
 import { lookupBarcode, NutriScore } from '../openFoodFacts';
 import { offerCalendarFile } from '../calendarFile';
 import { guessKind, ProductKind } from '../productKind';
+import { produceEmoji } from '../produce';
 import { buildReminderIcs, icsFileName, REMINDER_DAYS } from '../reminderLogic';
 import { guessCategory, suggestExpiryDays } from '../shelfLife';
 import { getKnownProduct } from '../storage';
@@ -281,7 +282,7 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
             <Image source={{ uri: imageUrl }} style={styles.photo} resizeMode="contain" />
           ) : (
             <View style={[styles.photo, styles.photoPlaceholder, { backgroundColor: theme.fill }]}>
-              <Text style={{ fontSize: 40 }}>{CATEGORY_EMOJI[category]}</Text>
+              <Text style={{ fontSize: 40 }}>{(!code && produceEmoji(name)) || CATEGORY_EMOJI[category]}</Text>
             </View>
           )}
           <View style={{ flex: 1, gap: 4 }}>

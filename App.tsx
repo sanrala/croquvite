@@ -2,6 +2,7 @@ import { StatusBar } from 'expo-status-bar';
 import type { User } from 'firebase/auth';
 import React, { useEffect, useRef, useState } from 'react';
 import {
+  AppState,
   Platform,
   Pressable,
   SafeAreaView,
@@ -28,12 +29,16 @@ import {
   subscribeHousehold,
 } from './src/household';
 import { Household, memberLabel } from './src/householdLogic';
+import { addDays, startOfToday, toISODate } from './src/dates';
 import { makeId } from './src/id';
 import { ensureNotificationPermission, syncNotifications } from './src/notifications';
 import { AccountScreen } from './src/screens/AccountScreen';
 import { AddItemScreen, ItemFormData } from './src/screens/AddItemScreen';
 import { InfoScreen, InfoTab } from './src/screens/InfoScreen';
 import { InventoryScreen } from './src/screens/InventoryScreen';
+import { RemindersScreen } from './src/screens/RemindersScreen';
+import { ProduceScreen } from './src/screens/ProduceScreen';
+import type { ProduceEntry } from './src/produce';
 import { PrivacyScreen } from './src/screens/PrivacyScreen';
 import { RecipesScreen } from './src/screens/RecipesScreen';
 import { ScannerScreen } from './src/screens/ScannerScreen';
@@ -57,7 +62,7 @@ import {
   stripItem,
   stripShopping,
 } from './src/syncLogic';
-import { MAX_WIDTH, radius, useTheme } from './src/theme';
+import { MAX_WIDTH, radius, useTheme, WIDE_BREAKPOINT, WIDE_MAX_WIDTH } from './src/theme';
 import { FoodItem, Location, ShoppingItem, SYNC_LABEL, SyncStatus } from './src/types';
 
 type Tab = Location | 'recettes' | 'courses';
@@ -65,6 +70,8 @@ type Tab = Location | 'recettes' | 'courses';
 type Mode =
   | { type: 'list' }
   | { type: 'scan' }
+  | { type: 'produce' }
+  | { type: 'reminders' }
   | { type: 'add'; barcode?: string; editing?: FoodItem }
   | { type: 'account' }
   | { type: 'privacy'; from: 'list' | 'account' };
@@ -127,6 +134,15 @@ export default function App() {
   useEffect(() => {
     if (loaded) void syncNotifications(items);
   }, [items, loaded]);
+
+  // Au retour dans l'app (autorisation accordée dans les réglages, date qui a changé…), on réaligne les rappels.
+  useEffect(() => {
+    if (Platform.OS === 'web') return;
+    const sub = AppState.addEventListener('change', (s) => {
+      if (s === 'active' && loaded) void syncNotifications(itemsRef.current);
+    });
+    return () => sub.remove();
+  }, [loaded]);
 
   // --- État de connexion -----------------------------------------------------
   useEffect(
@@ -312,6 +328,28 @@ export default function App() {
     else if (userRef.current) void setMergePending(true); // espace pas encore connu : envoyé au prochain démarrage
   };
 
+  const handleAddProduce = async (entries: ProduceEntry[]) => {
+    let next = [...itemsRef.current];
+    const now = new Date().toISOString();
+    for (const e of entries) {
+      const expiryDate = toISODate(addDays(startOfToday(), e.days));
+      const same = next.findIndex(
+        (i) => i.name === e.name && i.location === e.location && i.expiryDate === expiryDate && !i.barcode,
+      );
+      if (same >= 0) {
+        next[same] = { ...next[same], quantity: next[same].quantity + e.quantity };
+      } else {
+        next = [
+          { id: makeId(), name: e.name, category: 'fruits-legumes', quantity: e.quantity, location: e.location, expiryDate, addedAt: now },
+          ...next,
+        ];
+      }
+    }
+    await persist(next);
+    setTab(entries[0].location);
+    setMode({ type: 'list' });
+  };
+
   const persistShopping = (next: ShoppingItem[]) => {
     const prev = shoppingRef.current;
     applyShopping(next);
@@ -480,7 +518,7 @@ export default function App() {
   const screen = (child: React.ReactNode) => (
     <SafeAreaView style={[styles.root, { backgroundColor: theme.bg, paddingTop: topPadding }]}>
       <StatusBar style="auto" />
-      <View style={styles.column}>{child}</View>
+      <View style={[styles.column, width >= WIDE_BREAKPOINT && mode.type === 'list' && { maxWidth: WIDE_MAX_WIDTH }]}>{child}</View>
     </SafeAreaView>
   );
 
@@ -495,6 +533,14 @@ export default function App() {
         />
       </>
     );
+  }
+
+  if (mode.type === 'reminders') {
+    return screen(<RemindersScreen onBack={() => setMode({ type: 'list' })} />);
+  }
+
+  if (mode.type === 'produce') {
+    return screen(<ProduceScreen onAdd={(e) => void handleAddProduce(e)} onClose={() => setMode({ type: 'list' })} />);
   }
 
   if (mode.type === 'add') {
@@ -676,16 +722,21 @@ export default function App() {
       {inventoryTab && (
         <View style={[styles.dockWrap, { backgroundColor: theme.bg }]}>
           <View style={[styles.dock, { backgroundColor: theme.card, shadowColor: theme.shadow }]}>
-            <Button title="Scanner un produit" onPress={() => setMode({ type: 'scan' })} style={{ flex: 1 }} />
+            <Button title={narrow ? 'Scanner' : 'Scanner un produit'} onPress={() => setMode({ type: 'scan' })} style={{ flex: 1, minWidth: 120 }} />
             <Button title="Saisir" variant="secondary" onPress={() => setMode({ type: 'add' })} />
+            <Button title="Fruits & légumes" variant="secondary" onPress={() => setMode({ type: 'produce' })} style={{ flexGrow: 1 }} />
           </View>
           <View style={styles.legal}>
             <Pressable onPress={() => setInfoTab('dates')} hitSlop={8}>
               <Text style={{ color: theme.muted, fontSize: 12 }}>ⓘ Bon à savoir</Text>
             </Pressable>
             <Text style={{ color: theme.muted, fontSize: 12 }}>·</Text>
+            <Pressable onPress={() => setMode({ type: 'reminders' })} hitSlop={8}>
+              <Text style={{ color: theme.muted, fontSize: 12 }}>Rappels</Text>
+            </Pressable>
+            <Text style={{ color: theme.muted, fontSize: 12 }}>·</Text>
             <Pressable onPress={() => setMode({ type: 'privacy', from: 'list' })} hitSlop={8}>
-              <Text style={{ color: theme.muted, fontSize: 12 }}>Politique de confidentialité</Text>
+              <Text style={{ color: theme.muted, fontSize: 12 }}>{narrow ? 'Confidentialité' : 'Politique de confidentialité'}</Text>
             </Pressable>
           </View>
         </View>
@@ -714,6 +765,7 @@ const styles = StyleSheet.create({
   dockWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, alignItems: 'stretch' },
   dock: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     gap: 8,
     padding: 8,
     borderRadius: radius.sheet + 4,

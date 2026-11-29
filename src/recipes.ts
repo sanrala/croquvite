@@ -1,6 +1,7 @@
 import { daysUntil } from './dates';
 import { EXTRA_RECIPES } from './recipesExtra';
 import { guessKind, kindSatisfies, ProductKind } from './productKind';
+import { PRODUCE } from './produce';
 import { hasKeyword, normalize } from './text';
 import { FoodItem } from './types';
 
@@ -431,6 +432,32 @@ function urgencyWeight(days: number): number {
   return 0;
 }
 
+/** Singulier approximatif de chaque mot (« haricots verts » → « haricot vert »). */
+function singular(s: string): string {
+  return normalize(s).trim().split(' ').map((w) => (w.length > 3 ? w.replace(/[sx]$/, '') : w)).join(' ');
+}
+
+const PRODUCE_NAMES = new Set(PRODUCE.map((p) => singular(p.name)));
+
+/** Une pomme de terre n'est pas une pomme : on masque l'expression sauf pour les recettes qui la demandent. */
+function textFor(text: string, keywords: string[]): string {
+  return keywords.some((k) => k.startsWith('pomme de terre')) ? text : text.replace(/ pommes? de terre /g, ' pdt ');
+}
+
+/** Ingrédient de recette qui est un fruit ou un légume brut (« tomate », « pomme de terre »…). */
+function isProduceIngredient(keywords: string[]): boolean {
+  return keywords.some((k) => PRODUCE_NAMES.has(singular(k)));
+}
+
+/**
+ * Un fruit ou légume brut vient soit d'un ajout « à l'unité » (sans code-barres), soit d'un produit scanné
+ * classé fruits & légumes. Un produit scanné d'une autre catégorie (croquettes de pomme de terre, purée…) n'en est pas un.
+ */
+function canBeRawProduce(item: FoodItem): boolean {
+  if (!item.barcode) return true;
+  return item.category === 'fruits-legumes' && !item.kind;
+}
+
 /**
  * Propose des recettes à partir des articles en stock.
  * Les produits périmés sont ignorés ; ceux qui expirent bientôt font remonter les recettes qui les utilisent.
@@ -457,9 +484,11 @@ export function suggestRecipes(allItems: FoodItem[], limit = 20): RecipeSuggesti
       if (!ing.optional) requiredCount++;
 
       const best = items
-        .filter(({ text, kind }) =>
+        .filter(({ item, text, kind }) =>
           // Un produit fini ne sert que pour les ingrédients de son type ; un produit brut est repéré par son nom.
-          kind ? kindSatisfies(kind, ing.keywords, text) : ing.keywords.some((k) => hasKeyword(text, k)),
+          kind
+            ? kindSatisfies(kind, ing.keywords, text)
+            : ing.keywords.some((k) => hasKeyword(textFor(text, ing.keywords), k)) && (!isProduceIngredient(ing.keywords) || canBeRawProduce(item)),
         )
         .sort((a, b) => daysUntil(a.item.expiryDate) - daysUntil(b.item.expiryDate))[0]?.item;
 

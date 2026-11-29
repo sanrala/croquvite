@@ -51,7 +51,7 @@ const RULES: KindRule[] = [
     names: [
       'plat cuisine', 'lasagne', 'pizza', 'quiche', 'soupe', 'sandwich', 'burger', 'nuggets', 'cordon bleu', 'tarte',
       // Produits instantanés ou déshydratés : « sauce poulet » n'est pas du poulet.
-      'instantane', 'instantanee', 'instantanees', 'instantanes', 'nouilles instantanees', 'ramen', 'noodles', 'maggi', 'knorr', 'pot noodle', 'cup noodles', 'veloute',
+      'instantane', 'instantanee', 'instantanees', 'instantanes', 'nouilles instantanees', 'ramen', 'noodles', 'maggi', 'knorr', 'pot noodle', 'cup noodles', 'veloute', 'croquette', 'croquettes', 'frites', 'puree', 'rosti', 'galette', 'gratin', 'beignet', 'flocons',
     ],
     tags: ['en:meals', 'en:pizzas', 'en:quiches', 'en:soups', 'en:sandwiches', 'en:instant-noodles', 'en:instant-foods', 'en:dehydrated-soups', 'en:noodle-soups'],
     satisfies: ['plat'],
