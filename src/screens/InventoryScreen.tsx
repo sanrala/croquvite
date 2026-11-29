@@ -1,18 +1,24 @@
-import React, { useMemo } from 'react';
+import React, { useMemo, useState } from 'react';
 import { FlatList, Image, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native';
+import { RemoveSheet } from '../components/RemoveSheet';
 import { NutriScoreBadge } from '../components/NutriScoreBadge';
 import { Text } from '../components/Text';
 import { daysUntil, formatFR, urgencyOf } from '../dates';
 import { produceEmoji } from '../produce';
 import { radius, urgencyColor, urgencySoft, useTheme, WIDE_BREAKPOINT } from '../theme';
 import { CATEGORY_EMOJI, CATEGORY_LABEL, FoodItem } from '../types';
+import type { Reason } from '../wasteLogic';
 
 interface Props {
   items: FoodItem[];
   emptyText: string;
   onEdit: (item: FoodItem) => void;
-  /** Retire une unité (ou le produit s'il n'en reste qu'une). */
-  onUse: (item: FoodItem) => void;
+  /** Retire `qty` unités d'un produit, utilisées ou jetées. */
+  onUse: (item: FoodItem, qty: number, reason: Reason) => void;
+  /** Bandeau affiché en haut de la liste (produits périmés ou à consommer vite). */
+  header?: React.ReactNode;
+  /** Masque le grand chiffre quand le bandeau dit déjà la même chose. */
+  hideSummary?: boolean;
 }
 
 type Row =
@@ -28,8 +34,9 @@ function countdown(iso: string): { value: string; unit: string } {
   return { value: String(n), unit: n === 1 ? 'jour' : 'jours' };
 }
 
-export function InventoryScreen({ items, emptyText, onEdit, onUse }: Props) {
+export function InventoryScreen({ items, emptyText, onEdit, onUse, header, hideSummary }: Props) {
   const theme = useTheme();
+  const [removing, setRemoving] = useState<FoodItem | null>(null);
   const { width } = useWindowDimensions();
   const wide = width >= WIDE_BREAKPOINT;
 
@@ -104,10 +111,15 @@ export function InventoryScreen({ items, emptyText, onEdit, onUse }: Props) {
             <View style={[styles.track, { backgroundColor: theme.fill }]}>
               <View style={[styles.fill, { backgroundColor: color, width: `${Math.round(meter * 100)}%` }]} />
             </View>
-            <Text style={{ color: theme.muted, fontSize: 12 }} numberOfLines={1}>
-              {n < 0 ? 'Périmé le ' : 'Avant le '}
-              {formatFR(item.expiryDate)}
-            </Text>
+            {n < 0 ? (
+              <Text style={{ color: theme.danger, fontSize: 12, fontWeight: '700' }}>
+                Périmé depuis {-n} jour{-n > 1 ? 's' : ''} : trop tard, à jeter
+              </Text>
+            ) : (
+              <Text style={{ color: theme.muted, fontSize: 12 }} numberOfLines={1}>
+                Avant le {formatFR(item.expiryDate)}
+              </Text>
+            )}
             {item.reminderDate ? (
               <Text style={{ color: theme.muted, fontSize: 12 }} numberOfLines={1}>
                 🔔 Rappel le {formatFR(item.reminderDate)}
@@ -126,26 +138,40 @@ export function InventoryScreen({ items, emptyText, onEdit, onUse }: Props) {
         </Pressable>
 
         <Pressable
-          accessibilityLabel={`Retirer ${item.name}`}
-          onPress={() => onUse(item)}
+          accessibilityLabel={n < 0 ? `Jeter ${item.name}` : `Retirer ${item.name}`}
+          onPress={() => (item.quantity > 1 ? setRemoving(item) : onUse(item, 1, n < 0 ? 'thrown' : 'used'))}
           style={({ pressed }) => [
             styles.use,
-            { backgroundColor: pressed ? theme.primary : urgencySoft(theme, 'ok') },
+            { backgroundColor: n < 0 ? theme.dangerSoft : pressed ? theme.primary : urgencySoft(theme, 'ok') },
           ]}
         >
-          <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 13 }}>Terminé</Text>
+          <Text style={{ color: n < 0 ? theme.danger : theme.primary, fontWeight: '700', fontSize: 13 }}>
+            {n < 0 ? 'Jeter' : item.quantity > 1 ? 'Retirer…' : 'Terminé'}
+          </Text>
         </Pressable>
       </View>
     );
   };
 
   return (
+    <>
+    <RemoveSheet
+      item={removing}
+      defaultReason={removing && daysUntil(removing.expiryDate) < 0 ? 'thrown' : 'used'}
+      onClose={() => setRemoving(null)}
+      onConfirm={(it, qty, reason) => {
+        setRemoving(null);
+        onUse(it, qty, reason);
+      }}
+    />
     <FlatList
       data={rows}
       keyExtractor={(r) => r.key}
       contentContainerStyle={styles.list}
       ListHeaderComponent={
-        items.length > 0 ? (
+        <>
+        {header}
+        {items.length > 0 && !hideSummary ? (
           <View style={styles.summary}>
             <Text display style={[styles.summaryBig, { color: attention > 0 ? theme.warn : theme.ok }]}>
               {attention > 0 ? attention : items.length}
@@ -165,7 +191,8 @@ export function InventoryScreen({ items, emptyText, onEdit, onUse }: Props) {
               </Text>
             </View>
           </View>
-        ) : null
+        ) : null}
+        </>
       }
       ListEmptyComponent={
         <View style={styles.empty}>
@@ -200,6 +227,7 @@ export function InventoryScreen({ items, emptyText, onEdit, onUse }: Props) {
         return renderCard(row.item, row.first, row.last);
       }}
     />
+    </>
   );
 }
 

@@ -38,6 +38,12 @@ import { InfoScreen, InfoTab } from './src/screens/InfoScreen';
 import { InventoryScreen } from './src/screens/InventoryScreen';
 import { RemindersScreen } from './src/screens/RemindersScreen';
 import { ProduceScreen } from './src/screens/ProduceScreen';
+import { DataScreen } from './src/screens/DataScreen';
+import { UrgentBanner, RecipeIdea } from './src/components/UrgentBanner';
+import { suggestRecipes } from './src/recipes';
+import { buildBackup, mergeById } from './src/backupLogic';
+import { loadLog, saveLog } from './src/wasteLog';
+import { addToLog, applyRemoval, expiredItems, expiringItems, LogEntry, makeEntry, Reason } from './src/wasteLogic';
 import type { ProduceEntry } from './src/produce';
 import { PrivacyScreen } from './src/screens/PrivacyScreen';
 import { RecipesScreen } from './src/screens/RecipesScreen';
@@ -72,6 +78,7 @@ type Mode =
   | { type: 'scan' }
   | { type: 'produce' }
   | { type: 'reminders' }
+  | { type: 'data' }
   | { type: 'add'; barcode?: string; editing?: FoodItem }
   | { type: 'account' }
   | { type: 'privacy'; from: 'list' | 'account' };
@@ -83,6 +90,8 @@ export default function App() {
   const [shopping, setShopping] = useState<ShoppingItem[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [tab, setTab] = useState<Tab>('frigo');
+  const [log, setLog] = useState<LogEntry[]>([]);
+  const logRef = useRef<LogEntry[]>([]);
   const [mode, setMode] = useState<Mode>({ type: 'list' });
   /** Page « Bon à savoir » affichée par-dessus l'écran courant (le formulaire en cours reste intact). */
   const [infoTab, setInfoTab] = useState<InfoTab | null>(null);
@@ -116,11 +125,14 @@ export default function App() {
   // --- Démarrage -------------------------------------------------------------
   useEffect(() => {
     (async () => {
-      const [storedItems, storedShopping, dismissed] = await Promise.all([
+      const [storedItems, storedShopping, dismissed, storedLog] = await Promise.all([
         loadItems(),
         loadShopping(),
         isBannerDismissed(),
+        loadLog(),
       ]);
+      logRef.current = storedLog;
+      setLog(storedLog);
       applyItems(storedItems);
       applyShopping(storedShopping);
       setBannerHidden(dismissed);
@@ -340,7 +352,7 @@ export default function App() {
         next[same] = { ...next[same], quantity: next[same].quantity + e.quantity };
       } else {
         next = [
-          { id: makeId(), name: e.name, category: 'fruits-legumes', quantity: e.quantity, location: e.location, expiryDate, addedAt: now },
+          { id: makeId(), name: e.name, category: e.category, quantity: e.quantity, location: e.location, expiryDate, addedAt: now },
           ...next,
         ];
       }
@@ -413,12 +425,47 @@ export default function App() {
     setMode({ type: 'list' });
   };
 
-  const handleUse = async (item: FoodItem) => {
-    if (item.quantity > 1) {
-      await persist(items.map((i) => (i.id === item.id ? { ...i, quantity: i.quantity - 1 } : i)));
-    } else {
-      await persist(items.filter((i) => i.id !== item.id));
+  const recordLog = (entries: LogEntry[]) => {
+    if (entries.length === 0) return;
+    const next = addToLog(logRef.current, entries);
+    logRef.current = next;
+    setLog(next);
+    void saveLog(next);
+  };
+
+  /** Retire `qty` unités d'un produit (utilisées ou jetées) et le note dans l'historique. */
+  const handleUse = async (item: FoodItem, qty = 1, reason: Reason = 'used') => {
+    recordLog([makeEntry(item, qty, reason, makeId())]);
+    await persist(applyRemoval(itemsRef.current, item.id, qty));
+  };
+
+  const discardExpired = () => {
+    const expired = expiredItems(itemsRef.current);
+    if (expired.length === 0) return;
+    confirmAction(
+      expired.length > 1 ? `Jeter ${expired.length} produits périmés ?` : 'Jeter ce produit périmé ?',
+      'Ils seront retirés de la liste.',
+      'Jeter',
+      () => {
+        recordLog(expired.map((i) => makeEntry(i, i.quantity, 'thrown', makeId())));
+        const ids = new Set(expired.map((i) => i.id));
+        void persist(itemsRef.current.filter((i) => !ids.has(i.id)));
+      },
+    );
+  };
+
+  const importBackup = async (data: { items: FoodItem[]; shopping: ShoppingItem[]; log: LogEntry[] }) => {
+    const it = mergeById(itemsRef.current, data.items);
+    const sh = mergeById(shoppingRef.current, data.shopping);
+    const lg = mergeById(logRef.current, data.log);
+    if (it.added > 0) await persist(it.merged);
+    if (sh.added > 0) persistShopping(sh.merged);
+    if (lg.added > 0) {
+      logRef.current = lg.merged.slice(0, 500);
+      setLog(logRef.current);
+      void saveLog(logRef.current);
     }
+    return { items: it.added, shopping: sh.added };
   };
 
   const handleDelete = async (item: FoodItem) => {
@@ -535,6 +582,22 @@ export default function App() {
     );
   }
 
+  if (mode.type === 'data') {
+    return screen(
+      <DataScreen
+        log={log}
+        getBackup={() => buildBackup(itemsRef.current, shoppingRef.current, logRef.current)}
+        onImport={importBackup}
+        onClearLog={() => {
+          logRef.current = [];
+          setLog([]);
+          void saveLog([]);
+        }}
+        onBack={() => setMode({ type: 'list' })}
+      />,
+    );
+  }
+
   if (mode.type === 'reminders') {
     return screen(<RemindersScreen onBack={() => setMode({ type: 'list' })} />);
   }
@@ -599,13 +662,25 @@ export default function App() {
 
   const count = (loc: Location) => items.filter((i) => i.location === loc).length;
   const toBuy = shopping.filter((s) => !s.done).length;
+
+  // Bandeau d'accueil : périmés à jeter, produits à consommer vite et une recette pour les utiliser (pas un hook : après les écrans).
+  const urgent = (() => {
+    const expired = expiredItems(items);
+    const soon = expiringItems(items, 3);
+    let idea: RecipeIdea | undefined;
+    if (soon.length > 0 && (tab === 'frigo' || tab === 'placard')) {
+      const best = suggestRecipes(items, 30).find((r) => r.urgentItems.length > 0);
+      if (best) idea = { title: best.recipe.title, uses: best.urgentItems.slice(0, 3) };
+    }
+    return { expired, soon, idea };
+  })();
   const tabs: { key: Tab; label: string; badge?: number }[] = [
     { key: 'frigo', label: 'Frigo', badge: count('frigo') },
     { key: 'placard', label: 'Hors frigo', badge: count('placard') },
     { key: 'recettes', label: 'Recettes' },
     { key: 'courses', label: 'Courses', badge: toBuy },
   ];
-  const narrow = width < 400;
+  const narrow = width < 460;
   const syncDot: Record<SyncStatus, string> = {
     off: theme.muted,
     syncing: theme.warn,
@@ -714,7 +789,17 @@ export default function App() {
                 : 'Rien en dehors du frigo pour le moment (placard, fruits, conserves…). Scannez un produit pour commencer.'
             }
             onEdit={(item) => setMode({ type: 'add', editing: item })}
-            onUse={(item) => void handleUse(item)}
+            onUse={(item, qty, reason) => void handleUse(item, qty, reason)}
+            hideSummary={urgent.expired.length > 0 || !!urgent.idea}
+            header={
+              <UrgentBanner
+                expired={urgent.expired}
+                soon={urgent.soon}
+                idea={urgent.idea}
+                onDiscard={discardExpired}
+                onOpenRecipes={() => setTab('recettes')}
+              />
+            }
           />
         )}
       </View>
@@ -724,7 +809,7 @@ export default function App() {
           <View style={[styles.dock, { backgroundColor: theme.card, shadowColor: theme.shadow }]}>
             <Button title={narrow ? 'Scanner' : 'Scanner un produit'} onPress={() => setMode({ type: 'scan' })} style={{ flex: 1, minWidth: 120 }} />
             <Button title="Saisir" variant="secondary" onPress={() => setMode({ type: 'add' })} />
-            <Button title="Fruits & légumes" variant="secondary" onPress={() => setMode({ type: 'produce' })} style={{ flexGrow: 1 }} />
+            <Button title="À l’unité" variant="secondary" onPress={() => setMode({ type: 'produce' })} style={{ flexGrow: 1 }} />
           </View>
           <View style={styles.legal}>
             <Pressable onPress={() => setInfoTab('dates')} hitSlop={8}>
@@ -733,6 +818,10 @@ export default function App() {
             <Text style={{ color: theme.muted, fontSize: 12 }}>·</Text>
             <Pressable onPress={() => setMode({ type: 'reminders' })} hitSlop={8}>
               <Text style={{ color: theme.muted, fontSize: 12 }}>Rappels</Text>
+            </Pressable>
+            <Text style={{ color: theme.muted, fontSize: 12 }}>·</Text>
+            <Pressable onPress={() => setMode({ type: 'data' })} hitSlop={8}>
+              <Text style={{ color: theme.muted, fontSize: 12 }}>{narrow ? 'Stats' : 'Stats et sauvegarde'}</Text>
             </Pressable>
             <Text style={{ color: theme.muted, fontSize: 12 }}>·</Text>
             <Pressable onPress={() => setMode({ type: 'privacy', from: 'list' })} hitSlop={8}>

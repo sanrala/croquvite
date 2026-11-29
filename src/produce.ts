@@ -1,18 +1,22 @@
-import type { Location } from './types';
+import type { Category, Location } from './types';
 
 export interface Produce {
   /** Nom enregistré (singulier : les recettes reconnaissent aussi le pluriel). */
   name: string;
   emoji: string;
-  group: 'fruits' | 'legumes';
+  group: 'fruits' | 'legumes' | 'frais' | 'boulangerie';
+  /** Catégorie enregistrée avec le produit. */
+  category: Category;
   /** Où on le range d'habitude. */
   location: Location;
   /** Durée de conservation estimée, en jours, à l'endroit habituel. */
   days: number;
 }
 
-const f = (name: string, emoji: string, location: Location, days: number): Produce => ({ name, emoji, group: 'fruits', location, days });
-const l = (name: string, emoji: string, location: Location, days: number): Produce => ({ name, emoji, group: 'legumes', location, days });
+const f = (name: string, emoji: string, location: Location, days: number): Produce => ({ name, emoji, group: 'fruits', category: 'fruits-legumes', location, days });
+const l = (name: string, emoji: string, location: Location, days: number): Produce => ({ name, emoji, group: 'legumes', category: 'fruits-legumes', location, days });
+const fr = (name: string, emoji: string, category: Category, days: number): Produce => ({ name, emoji, group: 'frais', category, location: 'frigo', days });
+const bo = (name: string, emoji: string, days: number): Produce => ({ name, emoji, group: 'boulangerie', category: 'epicerie', location: 'placard', days });
 
 export const PRODUCE: Produce[] = [
   f('Pomme', '🍎', 'frigo', 21),
@@ -64,6 +68,23 @@ export const PRODUCE: Produce[] = [
   l('Fenouil', '🥬', 'frigo', 7),
   l('Maïs', '🌽', 'frigo', 4),
   l('Artichaut', '🥬', 'frigo', 5),
+  // Produits frais achetés à l'unité ou chez le boucher, le poissonnier, le boulanger.
+  fr('Œufs', '🥚', 'laitier', 21),
+  fr('Poulet', '🍗', 'viande', 3),
+  fr('Steak haché', '🥩', 'viande', 2),
+  fr('Bœuf', '🥩', 'viande', 3),
+  fr('Côtes de porc', '🥩', 'viande', 3),
+  fr('Saucisses', '🌭', 'viande', 3),
+  fr('Lardons', '🥓', 'viande', 5),
+  fr('Jambon', '🥓', 'viande', 5),
+  fr('Saumon', '🐟', 'poisson', 2),
+  fr('Cabillaud', '🐟', 'poisson', 2),
+  fr('Crevettes', '🦐', 'poisson', 2),
+  bo('Baguette', '🥖', 2),
+  bo('Pain de mie', '🍞', 7),
+  bo('Pain complet', '🍞', 4),
+  bo('Croissant', '🥐', 2),
+  bo('Pain au chocolat', '🥐', 2),
 ];
 
 export interface ProduceEntry {
@@ -71,6 +92,7 @@ export interface ProduceEntry {
   location: Location;
   days: number;
   quantity: number;
+  category: Category;
 }
 
 const norm = (s: string) =>

@@ -12,7 +12,14 @@ interface Props {
   onClose: () => void;
 }
 
-type Group = 'fruits' | 'legumes';
+type Group = Produce['group'];
+
+const GROUPS: { key: Group; label: string }[] = [
+  { key: 'fruits', label: 'Fruits' },
+  { key: 'legumes', label: 'Légumes' },
+  { key: 'frais', label: 'Viandes, œufs' },
+  { key: 'boulangerie', label: 'Pain' },
+];
 
 export function ProduceScreen({ onAdd, onClose }: Props) {
   const theme = useTheme();
@@ -46,6 +53,7 @@ export function ProduceScreen({ onAdd, onClose }: Props) {
       location: p.location,
       days: p.days,
       quantity: counts[p.name],
+      category: p.category,
     }));
     if (entries.length > 0) onAdd(entries);
   };
@@ -95,21 +103,21 @@ export function ProduceScreen({ onAdd, onClose }: Props) {
           <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 15 }}>‹ Retour</Text>
         </Pressable>
         <Text display style={{ color: theme.text, fontSize: 26, fontWeight: '800', marginTop: 6 }}>
-          Fruits & légumes
+          Produits à l’unité
         </Text>
         <Text style={{ color: theme.muted, fontSize: 14, marginTop: 2 }}>
-          Touchez pour ajouter à l’unité. La date est estimée ; vous pourrez la corriger ensuite.
+          Fruits, légumes, viandes, œufs, pain : touchez pour ajouter à l’unité. La date est estimée ; vous pourrez la corriger ensuite.
         </Text>
         <TextInput
           value={query}
           onChangeText={setQuery}
-          placeholder="Rechercher (pomme, carotte…)"
+          placeholder="Rechercher (pomme, œufs, baguette…)"
           placeholderTextColor={theme.muted}
           style={[styles.search, { backgroundColor: theme.card, borderColor: theme.border, color: theme.text, fontFamily: fonts.body }]}
         />
         {!query && (
           <View style={[styles.seg, { backgroundColor: theme.fill }]}>
-            {(['fruits', 'legumes'] as Group[]).map((g) => {
+            {GROUPS.map(({ key: g, label }) => {
               const on = g === group;
               return (
                 <Pressable
@@ -119,8 +127,8 @@ export function ProduceScreen({ onAdd, onClose }: Props) {
                   accessibilityState={{ selected: on }}
                   style={[styles.segBtn, on && { backgroundColor: theme.card }]}
                 >
-                  <Text style={{ color: on ? theme.text : theme.muted, fontWeight: '700', fontSize: 14 }}>
-                    {g === 'fruits' ? 'Fruits' : 'Légumes'}
+                  <Text numberOfLines={1} style={{ color: on ? theme.text : theme.muted, fontWeight: '700', fontSize: 13 }}>
+                    {label}
                   </Text>
                 </Pressable>
               );

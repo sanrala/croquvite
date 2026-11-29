@@ -437,7 +437,7 @@ function singular(s: string): string {
   return normalize(s).trim().split(' ').map((w) => (w.length > 3 ? w.replace(/[sx]$/, '') : w)).join(' ');
 }
 
-const PRODUCE_NAMES = new Set(PRODUCE.map((p) => singular(p.name)));
+const PRODUCE_NAMES = new Set(PRODUCE.filter((p) => p.group === 'fruits' || p.group === 'legumes').map((p) => singular(p.name)));
 
 /** Une pomme de terre n'est pas une pomme : on masque l'expression sauf pour les recettes qui la demandent. */
 function textFor(text: string, keywords: string[]): string {
