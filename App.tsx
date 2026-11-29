@@ -38,6 +38,10 @@ import { InfoScreen, InfoTab } from './src/screens/InfoScreen';
 import { InventoryScreen } from './src/screens/InventoryScreen';
 import { RemindersScreen } from './src/screens/RemindersScreen';
 import { ProduceScreen } from './src/screens/ProduceScreen';
+import { HomeScreen } from './src/screens/HomeScreen';
+import { RecipeDetailScreen } from './src/screens/RecipeDetailScreen';
+import { NavIcon } from './src/components/NavIcon';
+import { BottomNav } from './src/components/BottomNav';
 import { DataScreen } from './src/screens/DataScreen';
 import { UrgentBanner, RecipeIdea } from './src/components/UrgentBanner';
 import { suggestRecipes } from './src/recipes';
@@ -71,7 +75,7 @@ import {
 import { MAX_WIDTH, radius, useTheme, WIDE_BREAKPOINT, WIDE_MAX_WIDTH } from './src/theme';
 import { FoodItem, Location, ShoppingItem, SYNC_LABEL, SyncStatus } from './src/types';
 
-type Tab = Location | 'recettes' | 'courses';
+type Tab = Location | 'accueil' | 'recettes' | 'courses';
 
 type Mode =
   | { type: 'list' }
@@ -79,6 +83,7 @@ type Mode =
   | { type: 'produce' }
   | { type: 'reminders' }
   | { type: 'data' }
+  | { type: 'recipe'; id: string }
   | { type: 'add'; barcode?: string; editing?: FoodItem }
   | { type: 'account' }
   | { type: 'privacy'; from: 'list' | 'account' };
@@ -89,7 +94,7 @@ export default function App() {
   const [items, setItems] = useState<FoodItem[]>([]);
   const [shopping, setShopping] = useState<ShoppingItem[]>([]);
   const [loaded, setLoaded] = useState(false);
-  const [tab, setTab] = useState<Tab>('frigo');
+  const [tab, setTab] = useState<Tab>('accueil');
   const [log, setLog] = useState<LogEntry[]>([]);
   const logRef = useRef<LogEntry[]>([]);
   const [mode, setMode] = useState<Mode>({ type: 'list' });
@@ -582,6 +587,17 @@ export default function App() {
     );
   }
 
+  if (mode.type === 'recipe') {
+    return screen(
+      <RecipeDetailScreen
+        recipeId={mode.id}
+        items={items}
+        onAddToShopping={addToShopping}
+        onBack={() => setMode({ type: 'list' })}
+      />,
+    );
+  }
+
   if (mode.type === 'data') {
     return screen(
       <DataScreen
@@ -663,22 +679,13 @@ export default function App() {
   const count = (loc: Location) => items.filter((i) => i.location === loc).length;
   const toBuy = shopping.filter((s) => !s.done).length;
 
-  // Bandeau d'accueil : périmés à jeter, produits à consommer vite et une recette pour les utiliser (pas un hook : après les écrans).
-  const urgent = (() => {
-    const expired = expiredItems(items);
-    const soon = expiringItems(items, 3);
-    let idea: RecipeIdea | undefined;
-    if (soon.length > 0 && (tab === 'frigo' || tab === 'placard')) {
-      const best = suggestRecipes(items, 30).find((r) => r.urgentItems.length > 0);
-      if (best) idea = { title: best.recipe.title, uses: best.urgentItems.slice(0, 3) };
-    }
-    return { expired, soon, idea };
-  })();
-  const tabs: { key: Tab; label: string; badge?: number }[] = [
-    { key: 'frigo', label: 'Frigo', badge: count('frigo') },
-    { key: 'placard', label: 'Hors frigo', badge: count('placard') },
-    { key: 'recettes', label: 'Recettes' },
-    { key: 'courses', label: 'Courses', badge: toBuy },
+  const urgent = { expired: expiredItems(items), soon: expiringItems(items, 3) };
+  const navItems: { key: Tab; label: string; icon: 'tonight' | 'fridge' | 'pantry' | 'recipes' | 'cart'; badge?: number }[] = [
+    { key: 'accueil', label: 'Ce soir', icon: 'tonight' },
+    { key: 'frigo', label: 'Frigo', icon: 'fridge' },
+    { key: 'placard', label: 'Hors frigo', icon: 'pantry' },
+    { key: 'recettes', label: 'Recettes', icon: 'recipes' },
+    { key: 'courses', label: 'Courses', icon: 'cart', badge: toBuy },
   ];
   const narrow = width < 460;
   const syncDot: Record<SyncStatus, string> = {
@@ -693,9 +700,14 @@ export default function App() {
   return screen(
     <>
       <View style={styles.headerRow}>
-        <Text display style={[styles.header, { color: theme.text }]}>
-          Croqu'Vite
-        </Text>
+        <View style={styles.brand}>
+          <View style={[styles.logo, { backgroundColor: theme.chrome }]}>
+            <NavIcon name="tonight" color={theme.accent} size={20} />
+          </View>
+          <Text display style={[styles.header, { color: theme.text }]}>
+            Croqu'Vite
+          </Text>
+        </View>
         <View style={styles.headerActions}>
         <Pressable
           onPress={() => setInfoTab('dates')}
@@ -727,36 +739,7 @@ export default function App() {
         </View>
       </View>
 
-      <View style={[styles.tabs, { borderBottomColor: theme.border }]} accessibilityRole="tablist">
-        {tabs.map((t) => {
-          const active = tab === t.key;
-          return (
-            <Pressable
-              key={t.key}
-              onPress={() => setTab(t.key)}
-              accessibilityRole="tab"
-              accessibilityState={{ selected: active }}
-              style={[styles.tab, narrow && styles.tabNarrow, { borderBottomColor: active ? theme.primary : 'transparent' }]}
-            >
-              <Text
-                numberOfLines={1}
-                style={{ color: active ? theme.text : theme.muted, fontWeight: active ? '700' : '500', fontSize: narrow ? 13 : 14 }}
-              >
-                {t.label}
-              </Text>
-              {t.badge ? (
-                <View style={[styles.badge, narrow && styles.badgeNarrow, { backgroundColor: active ? theme.primary : theme.fill }]}>
-                  <Text style={{ color: active ? theme.onPrimary : theme.muted, fontSize: 11, fontWeight: '800' }}>
-                    {t.badge}
-                  </Text>
-                </View>
-              ) : null}
-            </Pressable>
-          );
-        })}
-      </View>
-
-      {firebaseConfigured && !user && !bannerHidden && inventoryTab && (
+      {firebaseConfigured && !user && !bannerHidden && (inventoryTab || tab === 'accueil') && (
         <View style={[styles.banner, { backgroundColor: theme.primarySoft }]}>
           <View style={{ flex: 1, gap: 2 }}>
             <Text display style={{ color: theme.text, fontWeight: '700', fontSize: 16 }}>
@@ -776,8 +759,21 @@ export default function App() {
       )}
 
       <View style={{ flex: 1, paddingTop: 8 }}>
-        {tab === 'recettes' ? (
-          <RecipesScreen items={items} onAddToShopping={addToShopping} />
+        {tab === 'accueil' ? (
+          <HomeScreen
+            items={items}
+            toBuy={toBuy}
+            onOpenRecipe={(id) => setMode({ type: 'recipe', id })}
+            onGo={(t) => setTab(t)}
+            onDiscardExpired={discardExpired}
+            onScan={() => setMode({ type: 'scan' })}
+            onGuide={() => setInfoTab('dates')}
+            onReminders={() => setMode({ type: 'reminders' })}
+            onData={() => setMode({ type: 'data' })}
+            onPrivacy={() => setMode({ type: 'privacy', from: 'list' })}
+          />
+        ) : tab === 'recettes' ? (
+          <RecipesScreen items={items} onOpen={(id) => setMode({ type: 'recipe', id })} />
         ) : tab === 'courses' ? (
           <ShoppingScreen items={shopping} onChange={persistShopping} />
         ) : (
@@ -790,46 +786,22 @@ export default function App() {
             }
             onEdit={(item) => setMode({ type: 'add', editing: item })}
             onUse={(item, qty, reason) => void handleUse(item, qty, reason)}
-            hideSummary={urgent.expired.length > 0 || !!urgent.idea}
+            hideSummary
             header={
-              <UrgentBanner
-                expired={urgent.expired}
-                soon={urgent.soon}
-                idea={urgent.idea}
-                onDiscard={discardExpired}
-                onOpenRecipes={() => setTab('recettes')}
-              />
+              <View style={{ gap: 10, marginBottom: 6 }}>
+                <View style={styles.actions}>
+                  <Button title="Scanner" onPress={() => setMode({ type: 'scan' })} style={{ flex: 1.3 }} />
+                  <Button title="Saisir" variant="secondary" onPress={() => setMode({ type: 'add' })} style={{ flex: 1 }} />
+                  <Button title="À l’unité" variant="secondary" onPress={() => setMode({ type: 'produce' })} style={{ flex: 1 }} />
+                </View>
+                <UrgentBanner expired={urgent.expired} soon={urgent.soon} onDiscard={discardExpired} onOpenRecipes={() => setTab('recettes')} />
+              </View>
             }
           />
         )}
       </View>
 
-      {inventoryTab && (
-        <View style={[styles.dockWrap, { backgroundColor: theme.bg }]}>
-          <View style={[styles.dock, { backgroundColor: theme.card, shadowColor: theme.shadow }]}>
-            <Button title={narrow ? 'Scanner' : 'Scanner un produit'} onPress={() => setMode({ type: 'scan' })} style={{ flex: 1, minWidth: 120 }} />
-            <Button title="Saisir" variant="secondary" onPress={() => setMode({ type: 'add' })} />
-            <Button title="À l’unité" variant="secondary" onPress={() => setMode({ type: 'produce' })} style={{ flexGrow: 1 }} />
-          </View>
-          <View style={styles.legal}>
-            <Pressable onPress={() => setInfoTab('dates')} hitSlop={8}>
-              <Text style={{ color: theme.muted, fontSize: 12 }}>ⓘ Bon à savoir</Text>
-            </Pressable>
-            <Text style={{ color: theme.muted, fontSize: 12 }}>·</Text>
-            <Pressable onPress={() => setMode({ type: 'reminders' })} hitSlop={8}>
-              <Text style={{ color: theme.muted, fontSize: 12 }}>Rappels</Text>
-            </Pressable>
-            <Text style={{ color: theme.muted, fontSize: 12 }}>·</Text>
-            <Pressable onPress={() => setMode({ type: 'data' })} hitSlop={8}>
-              <Text style={{ color: theme.muted, fontSize: 12 }}>{narrow ? 'Stats' : 'Stats et sauvegarde'}</Text>
-            </Pressable>
-            <Text style={{ color: theme.muted, fontSize: 12 }}>·</Text>
-            <Pressable onPress={() => setMode({ type: 'privacy', from: 'list' })} hitSlop={8}>
-              <Text style={{ color: theme.muted, fontSize: 12 }}>{narrow ? 'Confidentialité' : 'Politique de confidentialité'}</Text>
-            </Pressable>
-          </View>
-        </View>
-      )}
+      <BottomNav items={navItems} active={tab} onChange={(k) => setTab(k as Tab)} />
     </>,
   );
 }
@@ -838,7 +810,9 @@ const styles = StyleSheet.create({
   root: { flex: 1 },
   column: { flex: 1, width: '100%', maxWidth: MAX_WIDTH, alignSelf: 'center' },
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 14, paddingBottom: 6 },
-  header: { fontSize: 30, fontWeight: '800', letterSpacing: -0.5 },
+  brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
+  logo: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
+  header: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   infoBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 6, paddingRight: 12, paddingVertical: 6, minHeight: 36 },
   infoGlyph: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
@@ -851,6 +825,7 @@ const styles = StyleSheet.create({
   badgeNarrow: { minWidth: 18, height: 18, borderRadius: 9, paddingHorizontal: 4 },
   badge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
   banner: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginHorizontal: 16, marginTop: 12, padding: 16, borderRadius: radius.sheet },
+  actions: { flexDirection: 'row', gap: 8 },
   dockWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, alignItems: 'stretch' },
   dock: {
     flexDirection: 'row',

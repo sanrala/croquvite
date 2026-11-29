@@ -233,7 +233,7 @@ export function InventoryScreen({ items, emptyText, onEdit, onUse, header, hideS
 
 const styles = StyleSheet.create({
   pair: { flexDirection: 'row', gap: 12, marginBottom: 12 },
-  list: { paddingHorizontal: 16, paddingBottom: 230 },
+  list: { paddingHorizontal: 16, paddingBottom: 130 },
   summary: { flexDirection: 'row', alignItems: 'center', gap: 14, paddingTop: 4, paddingBottom: 8 },
   summaryBig: { fontSize: 56, fontWeight: '800', lineHeight: 60, minWidth: 44, textAlign: 'center' },
   summaryTitle: { fontSize: 20, fontWeight: '700', lineHeight: 24 },

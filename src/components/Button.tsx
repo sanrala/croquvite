@@ -9,9 +9,11 @@ interface Props {
   variant?: 'primary' | 'secondary' | 'danger' | 'ghost';
   disabled?: boolean;
   style?: StyleProp<ViewStyle>;
+  /** Couleur du libellé quand le fond est personnalisé via `style`. */
+  labelColor?: string;
 }
 
-export function Button({ title, onPress, variant = 'primary', disabled, style }: Props) {
+export function Button({ title, onPress, variant = 'primary', disabled, style, labelColor }: Props) {
   const theme = useTheme();
 
   const palette = {
@@ -35,7 +37,7 @@ export function Button({ title, onPress, variant = 'primary', disabled, style }:
         style,
       ]}
     >
-      <Text style={[styles.label, { color: palette.fg, fontFamily: fonts.display }]}>{title}</Text>
+      <Text style={[styles.label, { color: labelColor ?? palette.fg, fontFamily: fonts.display }]}>{title}</Text>
     </Pressable>
   );
 }

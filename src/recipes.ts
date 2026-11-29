@@ -21,6 +21,8 @@ export interface Recipe {
   servings: number;
   ingredients: RecipeIngredient[];
   steps: string[];
+  /** Photo (URL) : si elle est renseignée, elle remplace le visuel généré. */
+  image?: string;
 }
 
 export interface RecipeLine {

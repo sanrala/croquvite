@@ -123,7 +123,7 @@ export function ShoppingScreen({ items, onChange }: Props) {
 }
 
 const styles = StyleSheet.create({
-  list: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 48 },
+  list: { width: '100%', maxWidth: 680, alignSelf: 'center', paddingHorizontal: 16, paddingTop: 4, paddingBottom: 130 },
   addRow: { flexDirection: 'row', gap: 8, marginBottom: 16 },
   input: {
     flex: 1,
