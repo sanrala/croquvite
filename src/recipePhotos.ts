@@ -3,7 +3,7 @@ import { useEffect, useSyncExternalStore } from 'react';
 import { PHOTO_OVERRIDES, PHOTO_TITLES } from './recipePhotoTitles';
 import { RECIPES } from './recipes';
 
-const KEY = 'croquvite:recipe-photos:v2';
+const KEY = 'croquvite:recipe-photos:v3';
 const TTL_MS = 7 * 86_400_000;
 const API = 'https://fr.wikipedia.org/w/api.php';
 
@@ -55,45 +55,32 @@ export async function fetchThumbnails(titles: string[]): Promise<Record<string, 
   return out;
 }
 
-/** Recherche de secours : la première page de Wikipédia qui correspond au titre de la recette ET possède une image. */
-export async function searchThumbnail(query: string): Promise<string | undefined> {
-  const url =
-    `${API}?action=query&format=json&origin=*&generator=search&gsrnamespace=0&gsrlimit=4` +
-    `&gsrsearch=${encodeURIComponent(query)}&prop=pageimages&piprop=thumbnail&pithumbsize=720`;
-  try {
-    const res = await fetch(url, { headers: { 'Api-User-Agent': 'CroquVite/1.0 (application personnelle)' } });
-    if (!res.ok) return undefined;
-    const json = (await res.json()) as {
-      query?: { pages?: Record<string, { index?: number; thumbnail?: { source: string } }> };
-    };
-    const pages = Object.values(json.query?.pages ?? {}).sort((a, b) => (a.index ?? 99) - (b.index ?? 99));
-    return pages.map((p) => p.thumbnail?.source).find((src) => !!src && !/\.svg/i.test(src));
-  } catch {
-    return undefined;
-  }
+/** Photo « de famille » pour une recette sans article de plat : on part du titre (pâtes, gratin, soupe…). */
+const GENERIC: [RegExp, string][] = [
+  [/p[aâ]tes|spaghetti|tagliatelle|macaroni|penne/i, 'Spaghetti'],
+  [/gratin/i, 'Gratin dauphinois'],
+  [/soupe|velout/i, 'Soupe de légumes'],
+  [/salade/i, 'Salade composée'],
+  [/poulet/i, 'Poulet rôti'],
+  [/riz/i, 'Riz cantonais'],
+  [/omelette|oeuf|œuf/i, 'Omelette'],
+];
+
+export const GENERIC_TITLES = GENERIC.map(([, t]) => t);
+
+/** Titre générique d'une recette, ou undefined. */
+export function genericTitle(recipeTitle: string): string | undefined {
+  return GENERIC.find(([re]) => re.test(recipeTitle))?.[1];
 }
 
-/** Complète les recettes restées sans photo par une recherche (4 requêtes à la fois). */
-export async function fillMissing(map: PhotoMap, recipes: { id: string; title: string }[]): Promise<PhotoMap> {
-  const out = { ...map };
-  const todo = recipes.filter((r) => !out[r.id]);
-  for (let i = 0; i < todo.length; i += 4) {
-    await Promise.all(
-      todo.slice(i, i + 4).map(async (r) => {
-        const src = await searchThumbnail(r.title);
-        if (src) out[r.id] = src;
-      }),
-    );
-  }
-  return out;
-}
-
-/** Associe chaque recette à la première de ses pages qui a une image. */
-export function pickPhotos(thumbs: Record<string, string>): PhotoMap {
+/** Associe chaque recette à la photo de son plat ; à défaut, à celle du type de plat. Jamais de recherche libre (trop de hors-sujet). */
+export function pickPhotos(thumbs: Record<string, string>, recipes: { id: string; title: string }[] = RECIPES): PhotoMap {
   const map: PhotoMap = {};
-  for (const [id, titles] of Object.entries(PHOTO_TITLES)) {
-    const t = titles.find((x) => thumbs[x]);
-    if (t) map[id] = thumbs[t];
+  for (const r of recipes) {
+    const specific = (PHOTO_TITLES[r.id] ?? []).find((x) => thumbs[x]);
+    const generic = genericTitle(r.title);
+    const t = specific ?? (generic && thumbs[generic] ? generic : undefined);
+    if (t) map[r.id] = thumbs[t];
   }
   return map;
 }
@@ -112,15 +99,12 @@ async function start() {
   } catch {
     // cache illisible : on retélécharge
   }
-  const titles = [...new Set(Object.values(PHOTO_TITLES).flat())];
-  let map = pickPhotos(await fetchThumbnails(titles));
+  const titles = [...new Set([...Object.values(PHOTO_TITLES).flat(), ...GENERIC_TITLES])];
+  const map = pickPhotos(await fetchThumbnails(titles));
   if (Object.keys(map).length === 0) {
     started = false; // aucun résultat (hors ligne) : nouvel essai au prochain affichage
     return;
   }
-  photos = { ...map, ...PHOTO_OVERRIDES };
-  emit(); // les photos de plats s'affichent tout de suite, la recherche de secours complète ensuite
-  map = await fillMissing(map, RECIPES);
   photos = { ...map, ...PHOTO_OVERRIDES };
   emit();
   try {

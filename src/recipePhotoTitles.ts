@@ -1,7 +1,7 @@
 /**
  * Articles Wikipédia (français) dont la photo illustre chaque recette, du plus précis au plus général.
- * Seuls des plats sont listés : une recette sans article de plat n'a pas de photo et garde son visuel dessiné
- * (mieux vaut ça qu'une photo de saumon cru pour des pâtes à la crème).
+ * Seuls des plats sont listés (jamais un ingrédient seul) ; une recette sans article de plat prend la photo de son type
+ * de plat (voir GENERIC dans recipePhotos.ts : pâtes, gratin, soupe, salade…) ou garde son visuel dessiné.
  * Pour imposer votre propre photo, ajoutez son adresse dans PHOTO_OVERRIDES.
  */
 export const PHOTO_TITLES: Record<string, string[]> = {
@@ -28,17 +28,11 @@ export const PHOTO_TITLES: Record<string, string[]> = {
   frittata: ['Frittata'],
   tortilla: ['Tortilla de patatas', 'Tortilla espagnole'],
   'pates-pesto': ['Pesto'],
-  'pates-saumon-creme': ['Tagliatelles au saumon', 'Saumon fumé'],
-  'pates-thon-tomate': ['Pâtes au thon', 'Thon'],
-  'pates-champignons-creme': ['Pâtes aux champignons'],
-  'pates-jambon-creme': ['Pâtes au jambon'],
-  'poulet-riz': ['Poulet basquaise', 'Riz au poulet'],
-  'saucisses-lentilles': ['Petit salé aux lentilles', 'Saucisse de Toulouse'],
-  'saucisses-puree': ['Saucisse purée', 'Saucisse'],
-  'saumon-creme-citron': ['Saumon à la crème', 'Saumon'],
+  'saucisses-lentilles': ['Petit salé aux lentilles'],
+  'saucisses-puree': ['Saucisse purée'],
+  'saumon-creme-citron': ['Saumon à la crème'],
   'gratin-poisson': ['Gratin de poisson'],
-  'haricots-verts-lardons': ['Haricot vert'],
-  'gratin-brocolis': ['Gratin de brocolis', 'Brocoli'],
+  'gratin-brocolis': ['Gratin de brocolis'],
   'salade-pois-chiches': ['Salade de pois chiches'],
   'macaroni-fromage': ['Macaroni and cheese', 'Macaroni au fromage'],
   'gnocchis-tomate': ['Gnocchi'],
