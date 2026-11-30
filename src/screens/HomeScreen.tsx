@@ -2,6 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { Image, Pressable, ScrollView, StyleSheet, useWindowDimensions, View } from 'react-native';
 import { Button } from '../components/Button';
 import { RecipeArt } from '../components/RecipeArt';
+import { Scrim } from '../components/Scrim';
 import { Text } from '../components/Text';
 import { daysUntil } from '../dates';
 import { produceEmoji } from '../produce';
@@ -33,7 +34,7 @@ export function HomeScreen({ items, toBuy, onOpenRecipe, onGo, onDiscardExpired,
   const suggestions = useMemo<RecipeSuggestion[]>(() => {
     const all = suggestRecipes(items, 40);
     // Les recettes complètes d'abord, puis celles à qui il manque peu ; l'ordre interne suit le score (produits à finir en premier).
-    return [...all.filter((s) => s.missing.length === 0), ...all.filter((s) => s.missing.length > 0)].slice(0, 8);
+    return [...all.filter((s) => s.missing.length === 0), ...all.filter((s) => s.missing.length > 0)].slice(0, 9);
   }, [items]);
 
   useEffect(() => {
@@ -41,63 +42,80 @@ export function HomeScreen({ items, toBuy, onOpenRecipe, onGo, onDiscardExpired,
   }, [suggestions.length, idx]);
 
   const pick = suggestions[idx] ?? suggestions[0];
+  const others = suggestions.filter((s) => s !== pick).slice(0, 6);
   const expired = useMemo(() => expiredItems(items), [items]);
   const soon = useMemo(() => expiringItems(items, 3), [items]);
   const frigoCount = items.filter((i) => i.location === 'frigo').length;
   const pantryCount = items.length - frigoCount;
 
-  const productImages = pick
-    ? pick.lines.map((l) => (l.itemName ? items.find((i) => i.name === l.itemName)?.imageUrl : undefined)).filter((u): u is string => !!u)
-    : [];
+  // Le produit le plus pressé que la recette utilise : c'est lui qu'on met en avant sur le macaron de date.
+  const urgentItem = pick
+    ? pick.urgentItems.map((n) => items.find((i) => i.name === n)).filter((i): i is FoodItem => !!i).sort((a, b) => a.expiryDate.localeCompare(b.expiryDate))[0]
+    : undefined;
+  const urgentDays = urgentItem ? daysUntil(urgentItem.expiryDate) : undefined;
 
   const hero = pick ? (
-    <View style={styles.heroWrap}>
+    <View>
       <View style={[styles.hero, { backgroundColor: theme.chrome }]}>
-        <View style={styles.art}>
-          <RecipeArt recipe={pick.recipe} variant="hero" productImages={productImages} radius={22} />
-          <View style={[styles.pill, { backgroundColor: theme.accent }]}>
-            <Text style={{ color: theme.onAccent, fontWeight: '800', fontSize: 13 }}>
-              {pick.urgentItems.length > 0 ? 'À finir vite' : 'À ton menu'}
+        <RecipeArt recipe={pick.recipe} variant="hero" radius={0} />
+        <Scrim height={190} />
+
+        <View style={[styles.sticker, { backgroundColor: theme.accent }]}>
+          {urgentItem && urgentDays !== undefined ? (
+            <>
+              <Text style={{ color: theme.onAccent, fontSize: 11, fontWeight: '700' }} numberOfLines={1}>
+                À finir : {urgentItem.name.split(' ')[0]}
+              </Text>
+              <Text display style={{ color: theme.onAccent, fontSize: 26, fontWeight: '800', lineHeight: 28 }}>
+                {urgentDays === 0 ? 'Auj.' : `J-${urgentDays}`}
+              </Text>
+            </>
+          ) : (
+            <Text display style={{ color: theme.onAccent, fontSize: 18, fontWeight: '800' }}>Ce soir</Text>
+          )}
+        </View>
+
+        {suggestions.length > 1 ? (
+          <Pressable
+            onPress={() => setIdx((i) => (i + 1) % suggestions.length)}
+            accessibilityRole="button"
+            accessibilityLabel="Changer de plat"
+            style={styles.swap}
+          >
+            <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '700' }}>Autre plat</Text>
+          </Pressable>
+        ) : null}
+
+        <View style={styles.caption}>
+          <Text display style={styles.heroTitle} accessibilityRole="header" numberOfLines={2}>
+            {pick.recipe.title}
+          </Text>
+          <View style={styles.metaRow}>
+            <Text style={{ color: '#FFFFFF', fontSize: 14, fontWeight: '600' }}>
+              {pick.recipe.minutes} min · {pick.recipe.servings} pers.
             </Text>
+            <View style={[styles.status, { backgroundColor: pick.missing.length === 0 ? theme.ok : '#FFFFFF' }]}>
+              <Text style={{ color: pick.missing.length === 0 ? '#FFFFFF' : '#7A3B00', fontSize: 12, fontWeight: '800' }} numberOfLines={1}>
+                {pick.missing.length === 0 ? 'Tout est là' : `Il manque ${pick.missing.length}`}
+              </Text>
+            </View>
           </View>
         </View>
-        <Text display style={[styles.heroTitle, { color: theme.onChrome }]} accessibilityRole="header">
-          {pick.recipe.title}
-        </Text>
-        <Text style={{ color: theme.chromeMuted, fontSize: 14 }}>
-          {pick.recipe.minutes} min · {pick.recipe.servings} pers.
-        </Text>
-        <Text style={{ color: pick.missing.length === 0 ? theme.accent : '#FFD7A3', fontSize: 14, fontWeight: '700', marginTop: 4 }}>
-          {pick.missing.length === 0
-            ? 'Tout est là, avec ce que tu as.'
-            : `Il manque ${pick.missing.length} : ${pick.missing.slice(0, 3).join(', ')}${pick.missing.length > 3 ? '…' : ''}`}
-        </Text>
-        {pick.urgentItems.length > 0 ? (
-          <Text style={{ color: theme.chromeMuted, fontSize: 13 }}>Utilise : {pick.urgentItems.join(', ')}</Text>
-        ) : null}
       </View>
-      <Button
-        title="Je cuisine ça"
-        onPress={() => onOpenRecipe(pick.recipe.id)}
-        style={{ backgroundColor: theme.chrome, marginTop: 12 }}
-        labelColor={theme.onChrome}
-      />
-      {suggestions.length > 1 ? (
-        <Pressable
-          onPress={() => setIdx((i) => (i + 1) % suggestions.length)}
-          accessibilityRole="button"
-          accessibilityLabel="Changer de plat"
-          style={styles.change}
-        >
-          <Text style={{ color: theme.muted, fontWeight: '700', fontSize: 15 }}>↻  Changer de plat</Text>
-        </Pressable>
+
+      <Button title="Je cuisine ça" onPress={() => onOpenRecipe(pick.recipe.id)} style={styles.cta} />
+      {pick.missing.length > 0 ? (
+        <Text style={{ color: theme.muted, fontSize: 13, textAlign: 'center', marginTop: 10 }}>
+          À acheter : {pick.missing.slice(0, 3).join(', ')}
+          {pick.missing.length > 3 ? '…' : ''}
+        </Text>
       ) : null}
     </View>
   ) : (
-    <View style={styles.heroWrap}>
-      <View style={[styles.hero, { backgroundColor: theme.chrome, alignItems: 'center', paddingVertical: 36 }]}>
+    <View>
+      <View style={[styles.hero, { backgroundColor: theme.chrome, alignItems: 'center', justifyContent: 'center', padding: 24, gap: 10 }]}>
         <Text style={{ fontSize: 52 }}>🧺</Text>
-        <Text display style={[styles.heroTitle, { color: theme.onChrome, textAlign: 'center' }]}>
+        <Text display style={[styles.heroTitle, { textAlign: 'center' }]}>
           {items.length === 0 ? 'Ton frigo est vide' : 'Pas encore d’idée de plat'}
         </Text>
         <Text style={{ color: theme.chromeMuted, fontSize: 14, textAlign: 'center', lineHeight: 20 }}>
@@ -106,44 +124,33 @@ export function HomeScreen({ items, toBuy, onOpenRecipe, onGo, onDiscardExpired,
             : 'Ajoute des œufs, des pâtes, des légumes ou du fromage pour obtenir des recettes.'}
         </Text>
       </View>
-      <Button title="Scanner un produit" onPress={onScan} style={{ backgroundColor: theme.chrome, marginTop: 12 }} labelColor={theme.onChrome} />
+      <Button title="Scanner un produit" onPress={onScan} style={styles.cta} />
     </View>
   );
 
-  const tile = (big: string, label: string, sub: string, onPress: () => void, tone?: 'danger' | 'dark') => {
-    const dark = tone === 'dark';
-    return (
-      <Pressable
-        onPress={onPress}
-        accessibilityRole="button"
-        accessibilityLabel={`${label} : ${big}`}
-        style={[
-          styles.tile,
-          { backgroundColor: dark ? theme.chrome : tone === 'danger' ? theme.dangerSoft : theme.fill },
-        ]}
-      >
-        <Text display style={{ color: dark ? theme.onChrome : tone === 'danger' ? theme.danger : theme.text, fontSize: 30, fontWeight: '800', lineHeight: 34 }}>
-          {big}
-        </Text>
-        <Text style={{ color: dark ? theme.onChrome : theme.text, fontWeight: '700', fontSize: 14 }}>{label}</Text>
-        <Text style={{ color: dark ? theme.accent : theme.muted, fontSize: 12 }} numberOfLines={1}>
-          {sub}
-        </Text>
-      </Pressable>
-    );
-  };
+  const stat = (big: string, label: string, onPress: () => void, last?: boolean) => (
+    <Pressable
+      onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`${label} : ${big}`}
+      style={[styles.stat, !last && { borderRightWidth: StyleSheet.hairlineWidth, borderRightColor: theme.border }]}
+    >
+      <Text display style={{ color: theme.text, fontSize: 30, fontWeight: '700', lineHeight: 34 }}>{big}</Text>
+      <Text style={{ color: theme.muted, fontSize: 12, fontWeight: '600' }}>{label}</Text>
+    </Pressable>
+  );
 
   const side = (
-    <View style={[styles.sheet, { backgroundColor: theme.card }]}>
-      <View style={styles.tiles}>
-        {tile(String(frigoCount), 'Frigo', soon.length > 0 ? `${soon.length} à finir vite` : 'tout est frais', () => onGo('frigo'))}
-        {tile(String(pantryCount), 'Hors frigo', 'placard, fruits…', () => onGo('placard'))}
-        {tile(String(toBuy), 'Courses', toBuy > 0 ? 'à acheter' : 'liste vide', () => onGo('courses'), 'dark')}
+    <View style={{ gap: 20 }}>
+      <View style={[styles.strip, { backgroundColor: theme.card }]}>
+        {stat(String(frigoCount), 'au frigo', () => onGo('frigo'))}
+        {stat(String(pantryCount), 'hors frigo', () => onGo('placard'))}
+        {stat(String(toBuy), 'à acheter', () => onGo('courses'), true)}
       </View>
 
       {expired.length > 0 && (
-        <View style={[styles.alert, { backgroundColor: theme.dangerSoft }]}>
-          <Text display style={{ color: theme.danger, fontSize: 17, fontWeight: '800' }}>
+        <View style={[styles.alert, { backgroundColor: theme.dangerSoft, borderLeftColor: theme.danger }]}>
+          <Text display style={{ color: theme.danger, fontSize: 17, fontWeight: '700' }}>
             Trop tard : {expired.length} produit{expired.length > 1 ? 's' : ''} périmé{expired.length > 1 ? 's' : ''}
           </Text>
           <Text style={{ color: theme.text, fontSize: 14, lineHeight: 20 }}>
@@ -155,13 +162,10 @@ export function HomeScreen({ items, toBuy, onOpenRecipe, onGo, onDiscardExpired,
       )}
 
       {soon.length > 0 && (
-        <View style={{ gap: 4 }}>
-          <Text display style={{ color: theme.text, fontSize: 18, fontWeight: '800', marginBottom: 4 }}>
-            À finir en premier
-          </Text>
+        <View>
+          <Text display style={[styles.h, { color: theme.text }]}>À finir en premier</Text>
           {soon.slice(0, 4).map((it) => {
             const n = daysUntil(it.expiryDate);
-            const color = urgencyColor(theme, 'soon');
             const emoji = (!it.barcode && produceEmoji(it.name)) || CATEGORY_EMOJI[it.category ?? 'autre'];
             return (
               <Pressable key={it.id} onPress={() => onGo(it.location)} style={[styles.row, { borderBottomColor: theme.border }]}>
@@ -171,7 +175,7 @@ export function HomeScreen({ items, toBuy, onOpenRecipe, onGo, onDiscardExpired,
                 <Text style={{ color: theme.text, flex: 1, fontSize: 15, fontWeight: '600' }} numberOfLines={1}>
                   {it.name}
                 </Text>
-                <Text display style={{ color, fontWeight: '800', fontSize: 16 }}>
+                <Text display style={{ color: urgencyColor(theme, 'soon'), fontWeight: '700', fontSize: 18 }}>
                   {n === 0 ? 'Aujourd’hui' : `J-${n}`}
                 </Text>
               </Pressable>
@@ -179,48 +183,87 @@ export function HomeScreen({ items, toBuy, onOpenRecipe, onGo, onDiscardExpired,
           })}
         </View>
       )}
+    </View>
+  );
 
-      <View style={styles.legal}>
-        <Pressable onPress={onGuide} hitSlop={8}><Text style={[styles.legalText, { color: theme.muted }]}>Bon à savoir</Text></Pressable>
-        <Pressable onPress={onReminders} hitSlop={8}><Text style={[styles.legalText, { color: theme.muted }]}>Rappels</Text></Pressable>
-        <Pressable onPress={onData} hitSlop={8}><Text style={[styles.legalText, { color: theme.muted }]}>Stats et sauvegarde</Text></Pressable>
-        <Pressable onPress={onPrivacy} hitSlop={8}><Text style={[styles.legalText, { color: theme.muted }]}>Confidentialité</Text></Pressable>
+  const ideas =
+    others.length > 0 ? (
+      <View>
+        <View style={styles.ideasHead}>
+          <Text display style={[styles.h, { color: theme.text }]}>D’autres idées</Text>
+          <Pressable onPress={() => onGo('recettes')} hitSlop={8}>
+            <Text style={{ color: theme.primary, fontWeight: '700', fontSize: 14 }}>Tout voir</Text>
+          </Pressable>
+        </View>
+        <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 12, paddingRight: 16 }}>
+          {others.map((s) => (
+            <Pressable
+              key={s.recipe.id}
+              onPress={() => onOpenRecipe(s.recipe.id)}
+              accessibilityRole="button"
+              accessibilityLabel={`Ouvrir la recette ${s.recipe.title}`}
+              style={styles.idea}
+            >
+              <RecipeArt recipe={s.recipe} variant="thumb" radius={18} />
+              <Scrim height={86} />
+              <Text display style={styles.ideaTitle} numberOfLines={2}>{s.recipe.title}</Text>
+            </Pressable>
+          ))}
+        </ScrollView>
       </View>
+    ) : null;
+
+  const legal = (
+    <View style={styles.legal}>
+      <Pressable onPress={onGuide} hitSlop={8}><Text style={[styles.legalText, { color: theme.muted }]}>Bon à savoir</Text></Pressable>
+      <Pressable onPress={onReminders} hitSlop={8}><Text style={[styles.legalText, { color: theme.muted }]}>Rappels</Text></Pressable>
+      <Pressable onPress={onData} hitSlop={8}><Text style={[styles.legalText, { color: theme.muted }]}>Stats et sauvegarde</Text></Pressable>
+      <Pressable onPress={onPrivacy} hitSlop={8}><Text style={[styles.legalText, { color: theme.muted }]}>Confidentialité</Text></Pressable>
     </View>
   );
 
   return (
     <ScrollView contentContainerStyle={[styles.content, wide && styles.contentWide]} showsVerticalScrollIndicator={false}>
       {wide ? (
-        <View style={{ flexDirection: 'row', gap: 20, alignItems: 'flex-start' }}>
-          <View style={{ flex: 1.1 }}>{hero}</View>
+        <View style={{ flexDirection: 'row', gap: 24, alignItems: 'flex-start' }}>
+          <View style={{ flex: 1.15, gap: 24 }}>
+            {hero}
+            {ideas}
+          </View>
           <View style={{ flex: 1 }}>{side}</View>
         </View>
       ) : (
         <>
           {hero}
           {side}
+          {ideas}
         </>
       )}
+      {legal}
     </ScrollView>
   );
 }
 
 const styles = StyleSheet.create({
-  content: { paddingHorizontal: 16, paddingTop: 8, paddingBottom: 130, gap: 16 },
+  content: { paddingHorizontal: 16, paddingTop: 6, paddingBottom: 150, gap: 24 },
   contentWide: { paddingHorizontal: 20 },
-  heroWrap: {},
-  hero: { borderRadius: 32, padding: 10, paddingBottom: 20, gap: 4 },
-  art: { height: 230, marginBottom: 12 },
-  pill: { position: 'absolute', top: 12, right: 12, borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 7 },
-  heroTitle: { fontSize: 26, fontWeight: '800', lineHeight: 31, paddingHorizontal: 10 },
-  change: { alignSelf: 'center', paddingVertical: 14, paddingHorizontal: 12 },
-  sheet: { borderRadius: 32, padding: 14, gap: 16 },
-  tiles: { flexDirection: 'row', gap: 8 },
-  tile: { flex: 1, borderRadius: 22, padding: 12, gap: 2, minHeight: 104, justifyContent: 'flex-end' },
-  alert: { borderRadius: 22, padding: 16, gap: 8 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 8, borderBottomWidth: StyleSheet.hairlineWidth },
-  rowThumb: { width: 44, height: 44, borderRadius: 14, alignItems: 'center', justifyContent: 'center' },
+  hero: { height: 340, borderRadius: 30, overflow: 'hidden' },
+  sticker: { position: 'absolute', top: 16, left: 14, paddingHorizontal: 12, paddingVertical: 8, borderRadius: 6, transform: [{ rotate: '-4deg' }], maxWidth: 160 },
+  swap: { position: 'absolute', top: 16, right: 14, backgroundColor: 'rgba(7, 22, 32, 0.55)', borderRadius: radius.pill, paddingHorizontal: 14, paddingVertical: 9 },
+  caption: { position: 'absolute', left: 18, right: 18, bottom: 40, gap: 8 },
+  heroTitle: { color: '#FFFFFF', fontSize: 30, fontWeight: '700', lineHeight: 34 },
+  metaRow: { flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' },
+  status: { borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
+  cta: { marginTop: -26, alignSelf: 'center', width: '78%', minHeight: 54, borderRadius: radius.pill },
+  strip: { flexDirection: 'row', borderRadius: radius.sheet, paddingVertical: 14 },
+  stat: { flex: 1, alignItems: 'center', gap: 2 },
+  alert: { borderRadius: radius.control, borderLeftWidth: 5, padding: 16, gap: 8 },
+  h: { fontSize: 20, fontWeight: '700', marginBottom: 6 },
+  row: { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 9, borderBottomWidth: StyleSheet.hairlineWidth },
+  rowThumb: { width: 44, height: 44, borderRadius: 12, alignItems: 'center', justifyContent: 'center' },
+  ideasHead: { flexDirection: 'row', alignItems: 'baseline', justifyContent: 'space-between' },
+  idea: { width: 150, height: 190, borderRadius: 18, overflow: 'hidden' },
+  ideaTitle: { position: 'absolute', left: 10, right: 10, bottom: 10, color: '#FFFFFF', fontSize: 16, fontWeight: '700', lineHeight: 19 },
   legal: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'center', gap: 16, paddingTop: 4 },
   legalText: { fontSize: 12 },
 });

@@ -37,7 +37,7 @@ export function Button({ title, onPress, variant = 'primary', disabled, style, l
         style,
       ]}
     >
-      <Text style={[styles.label, { color: labelColor ?? palette.fg, fontFamily: fonts.display }]}>{title}</Text>
+      <Text style={[styles.label, { color: labelColor ?? palette.fg, fontFamily: fonts.body }]}>{title}</Text>
     </Pressable>
   );
 }

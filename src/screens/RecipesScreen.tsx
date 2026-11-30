@@ -1,9 +1,10 @@
 import React, { useMemo, useState } from 'react';
 import { Pressable, ScrollView, StyleSheet, Switch, useWindowDimensions, View } from 'react-native';
 import { RecipeArt } from '../components/RecipeArt';
+import { Scrim } from '../components/Scrim';
 import { Text } from '../components/Text';
 import { daysUntil } from '../dates';
-import { RecipeLine, suggestRecipes } from '../recipes';
+import { suggestRecipes } from '../recipes';
 import { radius, useTheme, WIDE_BREAKPOINT } from '../theme';
 import { FoodItem } from '../types';
 
@@ -12,14 +13,6 @@ interface Props {
   /** Ouvre le détail d'une recette. */
   onOpen: (id: string) => void;
 }
-
-const ICON: Record<RecipeLine['status'], string> = {
-  have: '✓',
-  missing: '✕',
-  'optional-have': '✓',
-  'optional-missing': '–',
-  staple: '•',
-};
 
 export function RecipesScreen({ items, onOpen }: Props) {
   const theme = useTheme();
@@ -33,28 +26,8 @@ export function RecipesScreen({ items, onOpen }: Props) {
   const expiredCount = pool.filter((i) => daysUntil(i.expiryDate) < 0).length;
   const readyCount = suggestions.filter((s) => s.missing.length === 0).length;
 
-  const lineColor = (status: RecipeLine['status']): string => {
-    if (status === 'have') return theme.ok;
-    if (status === 'missing') return theme.danger;
-    return theme.muted;
-  };
-
   const { width } = useWindowDimensions();
   const wide = width >= WIDE_BREAKPOINT;
-  /** Tablette : deux colonnes indépendantes (une recette dépliée n'étire pas sa voisine). */
-  const layoutCards = (cards: React.ReactNode[]) =>
-    wide ? (
-      <View style={{ flexDirection: 'row', gap: 12, alignItems: 'flex-start' }}>
-        {[0, 1].map((c) => (
-          <View key={c} style={{ flex: 1, gap: 12 }}>
-            {cards.filter((_, i) => i % 2 === c)}
-          </View>
-        ))}
-      </View>
-    ) : (
-      cards
-    );
-
   return (
     <ScrollView contentContainerStyle={styles.content}>
       {suggestions.length > 0 && (
@@ -101,46 +74,39 @@ export function RecipesScreen({ items, onOpen }: Props) {
         </View>
       )}
 
-      {layoutCards(suggestions.map((s) => {
-        const ready = s.missing.length === 0;
-        const have = s.lines.filter((l) => l.itemName).map((l) => l.itemName as string);
-        return (
-          <Pressable
-            key={s.recipe.id}
-            onPress={() => onOpen(s.recipe.id)}
-            accessibilityRole="button"
-            accessibilityLabel={`Ouvrir la recette ${s.recipe.title}`}
-            style={({ pressed }) => [styles.card, { backgroundColor: theme.card, opacity: pressed ? 0.85 : 1 }]}
-          >
-            <View style={styles.thumb}>
-              <RecipeArt recipe={s.recipe} variant="thumb" radius={18} />
-            </View>
-            <View style={{ flex: 1, gap: 5 }}>
-              <Text display style={[styles.title, { color: theme.text }]} numberOfLines={2}>
-                {s.recipe.title}
-              </Text>
-              <Text style={{ color: theme.muted, fontSize: 13, lineHeight: 18 }} numberOfLines={2}>
-                {have.length > 0 ? `Avec : ${have.slice(0, 3).map((n) => n.replace(/\s*[-–(].*$/, '')).join(', ')}` : 'Avec ce que tu as'}
-              </Text>
-              {s.urgentItems.length > 0 && (
-                <Text style={{ color: theme.warn, fontWeight: '700', fontSize: 12 }} numberOfLines={1}>
-                  À finir vite : {s.urgentItems.join(', ')}
-                </Text>
-              )}
-              <View style={styles.chips}>
-                <View style={[styles.chip, { backgroundColor: theme.fill }]}>
-                  <Text style={[styles.chipText, { color: theme.text }]}>{s.recipe.minutes} min</Text>
-                </View>
-                <View style={[styles.chip, { backgroundColor: ready ? theme.okSoft : theme.warnSoft }]}>
-                  <Text style={[styles.chipText, { color: ready ? theme.ok : theme.warn }]}>
-                    {ready ? 'Tout est là' : `Il manque ${s.missing.length}`}
+      <View style={styles.grid}>
+        {suggestions.map((s) => {
+          const ready = s.missing.length === 0;
+          return (
+            <Pressable
+              key={s.recipe.id}
+              onPress={() => onOpen(s.recipe.id)}
+              accessibilityRole="button"
+              accessibilityLabel={`Ouvrir la recette ${s.recipe.title}`}
+              style={({ pressed }) => [styles.tile, { width: wide ? '32%' : '48.4%', opacity: pressed ? 0.88 : 1 }]}
+            >
+              <RecipeArt recipe={s.recipe} variant="thumb" radius={20} />
+              <Scrim height={120} />
+              <View style={styles.badges}>
+                <View style={[styles.chip, { backgroundColor: ready ? theme.ok : '#FFFFFF' }]}>
+                  <Text style={{ color: ready ? '#FFFFFF' : '#7A3B00', fontSize: 11, fontWeight: '800' }}>
+                    {ready ? 'Tout est là' : `Manque ${s.missing.length}`}
                   </Text>
                 </View>
+                {s.urgentItems.length > 0 && (
+                  <View style={[styles.chip, { backgroundColor: theme.accent }]}>
+                    <Text style={{ color: theme.onAccent, fontSize: 11, fontWeight: '800' }}>À finir</Text>
+                  </View>
+                )}
               </View>
-            </View>
-          </Pressable>
-        );
-      }))}
+              <View style={styles.cap}>
+                <Text display style={styles.tileTitle} numberOfLines={2}>{s.recipe.title}</Text>
+                <Text style={{ color: '#FFFFFF', fontSize: 12, fontWeight: '600' }}>{s.recipe.minutes} min</Text>
+              </View>
+            </Pressable>
+          );
+        })}
+      </View>
     </ScrollView>
   );
 }
@@ -153,10 +119,10 @@ const styles = StyleSheet.create({
   toggle: { flexDirection: 'row', alignItems: 'center', borderRadius: radius.control, paddingHorizontal: 16, paddingVertical: 10 },
   empty: { alignItems: 'center', gap: 12, marginTop: 32, paddingHorizontal: 24 },
   emptyText: { textAlign: 'center', fontSize: 15, lineHeight: 22 },
-  card: { borderRadius: radius.sheet, flexDirection: 'row', gap: 14, padding: 10, alignItems: 'center' },
-  thumb: { width: 112, height: 112 },
-  title: { fontSize: 18, fontWeight: '800', lineHeight: 22 },
-  chips: { flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 2 },
-  chip: { borderRadius: radius.pill, paddingHorizontal: 10, paddingVertical: 4 },
-  chipText: { fontSize: 12, fontWeight: '700' },
+  grid: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', rowGap: 12 },
+  tile: { aspectRatio: 0.82, borderRadius: 20, overflow: 'hidden' },
+  badges: { position: 'absolute', top: 10, left: 10, right: 10, flexDirection: 'row', flexWrap: 'wrap', gap: 6 },
+  chip: { borderRadius: radius.pill, paddingHorizontal: 9, paddingVertical: 4 },
+  cap: { position: 'absolute', left: 12, right: 12, bottom: 11, gap: 2 },
+  tileTitle: { color: '#FFFFFF', fontSize: 17, fontWeight: '700', lineHeight: 20 },
 });

@@ -2,9 +2,9 @@ import { Platform, useColorScheme } from 'react-native';
 import { Urgency } from './dates';
 
 /**
- * Identité visuelle : une cuisine moderne. Vert forêt très sombre pour les grandes surfaces (carte « ce soir »,
- * barre de navigation), vert pomme acidulé pour ce qui est important, fond clair neutre pour le reste,
- * et trois couleurs de fraîcheur (vert, ambre, tomate) réservées à l'information « à consommer avant… ».
+ * Identité visuelle : le frigo et ce qu'on en sort. Fond givré bleuté et pétrole profond pour le « froid »,
+ * rouge tomate pour l'action, jaune soleil pour les repères de date, et trois couleurs de fraîcheur
+ * (vert, ambre, tomate) réservées à l'information « à consommer avant… ».
  */
 export interface Theme {
   bg: string;
@@ -36,51 +36,51 @@ export interface Theme {
 }
 
 const light: Theme = {
-  bg: '#F3F4EE',
+  bg: '#EDF3F6',
   card: '#FFFFFF',
-  fill: '#E8EBDF',
-  text: '#0F2118',
-  muted: '#5D6E63',
-  border: '#DFE4D6',
-  primary: '#143525',
+  fill: '#E0E9EE',
+  text: '#0E2230',
+  muted: '#566B78',
+  border: '#D2DEE5',
+  primary: '#D63A1E',
   onPrimary: '#FFFFFF',
-  primarySoft: '#E1EDD3',
-  danger: '#C23B22',
-  dangerSoft: '#FBE5DF',
+  primarySoft: '#FDE4DD',
+  danger: '#C2321A',
+  dangerSoft: '#FBE3DD',
   warn: '#B45309',
   warnSoft: '#FCEBD0',
-  ok: '#1F7A4D',
-  okSoft: '#DDF0DD',
-  accent: '#C6F26B',
-  onAccent: '#10231B',
-  chrome: '#13281E',
+  ok: '#17805A',
+  okSoft: '#D8F0E5',
+  accent: '#FFC93C',
+  onAccent: '#2B1E00',
+  chrome: '#0F3B52',
   onChrome: '#FFFFFF',
-  chromeMuted: '#A9BDB0',
-  shadow: 'rgba(15, 33, 24, 0.22)',
+  chromeMuted: '#A8C3CF',
+  shadow: 'rgba(14, 34, 48, 0.20)',
   isDark: false,
 };
 
 const dark: Theme = {
-  bg: '#0B1510',
-  card: '#14231B',
-  fill: '#1D3025',
-  text: '#ECF3E8',
-  muted: '#97AB9F',
-  border: '#243A2E',
-  primary: '#C6F26B',
-  onPrimary: '#10231B',
-  primarySoft: '#243B21',
+  bg: '#0A1921',
+  card: '#12262F',
+  fill: '#1A3240',
+  text: '#EAF3F7',
+  muted: '#8FA8B5',
+  border: '#22404D',
+  primary: '#FF7A5C',
+  onPrimary: '#2A0B03',
+  primarySoft: '#3A1D15',
   danger: '#FF8068',
   dangerSoft: '#3B1D17',
   warn: '#F5AB40',
   warnSoft: '#3A2A10',
-  ok: '#7FD99B',
-  okSoft: '#17331F',
-  accent: '#C6F26B',
-  onAccent: '#10231B',
-  chrome: '#1A3025',
+  ok: '#6FD6A6',
+  okSoft: '#123326',
+  accent: '#FFC93C',
+  onAccent: '#2B1E00',
+  chrome: '#16414F',
   onChrome: '#FFFFFF',
-  chromeMuted: '#A9BDB0',
+  chromeMuted: '#A8C3CF',
   shadow: 'rgba(0, 0, 0, 0.55)',
   isDark: true,
 };
@@ -102,10 +102,10 @@ export function urgencySoft(theme: Theme, urgency: Urgency): string {
 }
 
 // --- Typographie ---------------------------------------------------------------------------
-// Sur le web : Outfit (titres, chiffres) et Plus Jakarta Sans (texte), chargées depuis Google Fonts.
+// Sur le web : Fraunces (titres, chiffres) et DM Sans (texte), chargées depuis Google Fonts.
 // Sur mobile : police du système (même mise en page, pas de téléchargement).
-const WEB_DISPLAY = "'Outfit', 'Avenir Next', 'Segoe UI', system-ui, sans-serif";
-const WEB_BODY = "'Plus Jakarta Sans', 'Avenir Next', 'Segoe UI', system-ui, sans-serif";
+const WEB_DISPLAY = "'Fraunces', Georgia, 'Times New Roman', serif";
+const WEB_BODY = "'DM Sans', 'Avenir Next', 'Segoe UI', system-ui, sans-serif";
 
 export const fonts = {
   display: Platform.OS === 'web' ? WEB_DISPLAY : undefined,
@@ -113,7 +113,7 @@ export const fonts = {
 };
 
 /** Rayons : les grandes surfaces sont plus arrondies que les petits éléments, pour hiérarchiser. */
-export const radius = { sheet: 28, control: 16, thumb: 16, pill: 999 };
+export const radius = { sheet: 22, control: 14, thumb: 14, pill: 999 };
 
 /** Largeur maximale du contenu sur grand écran (ordinateur, tablette). */
 export const MAX_WIDTH = 680;
@@ -129,16 +129,16 @@ function injectWebAssets() {
   link.id = 'croquvite-fonts';
   link.rel = 'stylesheet';
   link.href =
-    'https://fonts.googleapis.com/css2?family=Outfit:wght@500..800&family=Plus+Jakarta+Sans:wght@400..700&display=swap';
+    'https://fonts.googleapis.com/css2?family=Fraunces:opsz,wght@9..144,500..800&family=DM+Sans:wght@400..700&display=swap';
   document.head.appendChild(link);
 
   const style = document.createElement('style');
   style.textContent = `
-    html, body { background: #F3F4EE; -webkit-font-smoothing: antialiased; }
-    @media (prefers-color-scheme: dark) { html, body { background: #0B1510; } }
+    html, body { background: #EDF3F6; -webkit-font-smoothing: antialiased; }
+    @media (prefers-color-scheme: dark) { html, body { background: #0A1921; } }
     input, button { font-family: ${WEB_BODY}; }
     input[type="date"] { color-scheme: light dark; }
-    [tabindex]:focus-visible, input:focus-visible, button:focus-visible { outline: 3px solid #C6F26B; outline-offset: 2px; }
+    [tabindex]:focus-visible, input:focus-visible, button:focus-visible { outline: 3px solid #FFC93C; outline-offset: 2px; }
     @media (prefers-reduced-motion: reduce) { * { transition: none !important; animation: none !important; } }
   `;
   document.head.appendChild(style);

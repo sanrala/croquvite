@@ -40,7 +40,6 @@ import { RemindersScreen } from './src/screens/RemindersScreen';
 import { ProduceScreen } from './src/screens/ProduceScreen';
 import { HomeScreen } from './src/screens/HomeScreen';
 import { RecipeDetailScreen } from './src/screens/RecipeDetailScreen';
-import { NavIcon } from './src/components/NavIcon';
 import { BottomNav } from './src/components/BottomNav';
 import { DataScreen } from './src/screens/DataScreen';
 import { UrgentBanner, RecipeIdea } from './src/components/UrgentBanner';
@@ -680,10 +679,10 @@ export default function App() {
   const toBuy = shopping.filter((s) => !s.done).length;
 
   const urgent = { expired: expiredItems(items), soon: expiringItems(items, 3) };
-  const navItems: { key: Tab; label: string; icon: 'tonight' | 'fridge' | 'pantry' | 'recipes' | 'cart'; badge?: number }[] = [
+  const inStock = tab === 'frigo' || tab === 'placard';
+  const navItems: { key: string; label: string; icon: 'tonight' | 'fridge' | 'recipes' | 'cart'; badge?: number }[] = [
     { key: 'accueil', label: 'Ce soir', icon: 'tonight' },
-    { key: 'frigo', label: 'Frigo', icon: 'fridge' },
-    { key: 'placard', label: 'Hors frigo', icon: 'pantry' },
+    { key: 'stock', label: 'Stock', icon: 'fridge', badge: items.length },
     { key: 'recettes', label: 'Recettes', icon: 'recipes' },
     { key: 'courses', label: 'Courses', icon: 'cart', badge: toBuy },
   ];
@@ -700,14 +699,9 @@ export default function App() {
   return screen(
     <>
       <View style={styles.headerRow}>
-        <View style={styles.brand}>
-          <View style={[styles.logo, { backgroundColor: theme.chrome }]}>
-            <NavIcon name="tonight" color={theme.accent} size={20} />
-          </View>
-          <Text display style={[styles.header, { color: theme.text }]}>
-            Croqu'Vite
-          </Text>
-        </View>
+        <Text display style={[styles.header, { color: theme.text }]}>
+          Croqu<Text display style={{ color: theme.primary }}>’</Text>Vite
+        </Text>
         <View style={styles.headerActions}>
         <Pressable
           onPress={() => setInfoTab('dates')}
@@ -789,9 +783,26 @@ export default function App() {
             hideSummary
             header={
               <View style={{ gap: 10, marginBottom: 6 }}>
+                <View style={[styles.seg, { backgroundColor: theme.fill }]} accessibilityRole="tablist">
+                  {(['frigo', 'placard'] as const).map((loc) => {
+                    const on = tab === loc;
+                    return (
+                      <Pressable
+                        key={loc}
+                        onPress={() => setTab(loc)}
+                        accessibilityRole="tab"
+                        accessibilityState={{ selected: on }}
+                        style={[styles.segBtn, on && { backgroundColor: theme.card }]}
+                      >
+                        <Text style={{ color: on ? theme.text : theme.muted, fontWeight: '700', fontSize: 14 }}>
+                          {loc === 'frigo' ? 'Frigo' : 'Hors frigo'} · {count(loc)}
+                        </Text>
+                      </Pressable>
+                    );
+                  })}
+                </View>
                 <View style={styles.actions}>
-                  <Button title="Scanner" onPress={() => setMode({ type: 'scan' })} style={{ flex: 1.3 }} />
-                  <Button title="Saisir" variant="secondary" onPress={() => setMode({ type: 'add' })} style={{ flex: 1 }} />
+                  <Button title="Saisir à la main" variant="secondary" onPress={() => setMode({ type: 'add' })} style={{ flex: 1 }} />
                   <Button title="À l’unité" variant="secondary" onPress={() => setMode({ type: 'produce' })} style={{ flex: 1 }} />
                 </View>
                 <UrgentBanner expired={urgent.expired} soon={urgent.soon} onDiscard={discardExpired} onOpenRecipes={() => setTab('recettes')} />
@@ -801,7 +812,12 @@ export default function App() {
         )}
       </View>
 
-      <BottomNav items={navItems} active={tab} onChange={(k) => setTab(k as Tab)} />
+      <BottomNav
+        items={navItems}
+        active={inStock ? 'stock' : tab}
+        onChange={(k) => setTab(k === 'stock' ? (tab === 'placard' ? 'placard' : 'frigo') : (k as Tab))}
+        onScan={() => setMode({ type: 'scan' })}
+      />
     </>,
   );
 }
@@ -812,7 +828,7 @@ const styles = StyleSheet.create({
   headerRow: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', paddingHorizontal: 20, paddingTop: 14, paddingBottom: 6 },
   brand: { flexDirection: 'row', alignItems: 'center', gap: 10 },
   logo: { width: 38, height: 38, borderRadius: 13, alignItems: 'center', justifyContent: 'center' },
-  header: { fontSize: 26, fontWeight: '800', letterSpacing: -0.5 },
+  header: { fontSize: 28, fontWeight: '700', letterSpacing: -0.5 },
   headerActions: { flexDirection: 'row', alignItems: 'center', gap: 8 },
   infoBtn: { flexDirection: 'row', alignItems: 'center', gap: 7, borderRadius: radius.pill, borderWidth: StyleSheet.hairlineWidth, paddingLeft: 6, paddingRight: 12, paddingVertical: 6, minHeight: 36 },
   infoGlyph: { width: 22, height: 22, borderRadius: 11, alignItems: 'center', justifyContent: 'center' },
@@ -826,6 +842,8 @@ const styles = StyleSheet.create({
   badge: { minWidth: 20, height: 20, borderRadius: 10, paddingHorizontal: 5, alignItems: 'center', justifyContent: 'center' },
   banner: { flexDirection: 'row', alignItems: 'flex-start', gap: 12, marginHorizontal: 16, marginTop: 12, padding: 16, borderRadius: radius.sheet },
   actions: { flexDirection: 'row', gap: 8 },
+  seg: { flexDirection: 'row', borderRadius: radius.control, padding: 4 },
+  segBtn: { flex: 1, alignItems: 'center', paddingVertical: 10, borderRadius: radius.control - 4 },
   dockWrap: { position: 'absolute', left: 0, right: 0, bottom: 0, paddingHorizontal: 16, paddingTop: 10, paddingBottom: 12, alignItems: 'stretch' },
   dock: {
     flexDirection: 'row',

@@ -4,6 +4,7 @@ import { Button } from '../components/Button';
 import { RecipeArt } from '../components/RecipeArt';
 import { Text } from '../components/Text';
 import { RecipeLine, suggestRecipes } from '../recipes';
+import { useRecipePhoto } from '../recipePhotos';
 import { MAX_WIDTH, radius, useTheme } from '../theme';
 import { FoodItem } from '../types';
 
@@ -25,6 +26,7 @@ const MARK: Record<RecipeLine['status'], string> = {
 /** Détail d'une recette : ce que tu as, ce qu'il manque, et les étapes. */
 export function RecipeDetailScreen({ recipeId, items, onAddToShopping, onBack }: Props) {
   const theme = useTheme();
+  const photo = useRecipePhoto(recipeId);
   const s = useMemo(() => suggestRecipes(items, 500).find((x) => x.recipe.id === recipeId), [items, recipeId]);
 
   const color = (status: RecipeLine['status']) =>
@@ -45,6 +47,9 @@ export function RecipeDetailScreen({ recipeId, items, onAddToShopping, onBack }:
           <View style={styles.art}>
             <RecipeArt recipe={s.recipe} variant="hero" radius={28} />
           </View>
+          {photo && !s.recipe.image ? (
+            <Text style={{ color: theme.muted, fontSize: 11, marginTop: -8 }}>Photo : Wikipédia / Wikimedia Commons (licence libre)</Text>
+          ) : null}
           <Text display style={{ color: theme.text, fontSize: 28, fontWeight: '800', lineHeight: 33 }} accessibilityRole="header">
             {s.recipe.title}
           </Text>

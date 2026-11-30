@@ -3,7 +3,7 @@ import { Text as RNText, TextProps } from 'react-native';
 import { fonts } from '../theme';
 
 interface Props extends TextProps {
-  /** Police des titres et des chiffres (Outfit sur le web). */
+  /** Police des titres et des chiffres (Fraunces sur le web). */
   display?: boolean;
 }
 
