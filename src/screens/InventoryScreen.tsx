@@ -3,6 +3,8 @@ import { FlatList, Image, Pressable, StyleSheet, useWindowDimensions, View } fro
 import { RemoveSheet } from '../components/RemoveSheet';
 import { NutriScoreBadge } from '../components/NutriScoreBadge';
 import { Text } from '../components/Text';
+import { AllergenTag } from '../components/AllergenAlert';
+import { alertsFor, AllergenKey } from '../allergens';
 import { daysUntil, formatFR, urgencyOf } from '../dates';
 import { produceEmoji } from '../produce';
 import { radius, urgencyColor, urgencySoft, useTheme, WIDE_BREAKPOINT } from '../theme';
@@ -19,6 +21,8 @@ interface Props {
   header?: React.ReactNode;
   /** Masque le grand chiffre quand le bandeau dit déjà la même chose. */
   hideSummary?: boolean;
+  /** Allergies cochées dans les réglages. */
+  allergies?: AllergenKey[];
 }
 
 type Row =
@@ -34,7 +38,7 @@ function countdown(iso: string): { value: string; unit: string } {
   return { value: String(n), unit: n === 1 ? 'jour' : 'jours' };
 }
 
-export function InventoryScreen({ items, emptyText, onEdit, onUse, header, hideSummary }: Props) {
+export function InventoryScreen({ items, emptyText, onEdit, onUse, header, hideSummary, allergies = [] }: Props) {
   const theme = useTheme();
   const [removing, setRemoving] = useState<FoodItem | null>(null);
   const { width } = useWindowDimensions();
@@ -105,9 +109,11 @@ export function InventoryScreen({ items, emptyText, onEdit, onUse, header, hideS
                 {item.brand ? `${item.brand}, ` : ''}
                 {item.category ? CATEGORY_LABEL[item.category] : 'Produit'}
                 {item.quantity > 1 ? `, ×${item.quantity}` : ''}
+                {item.openedAt ? ', ouvert' : ''}
               </Text>
               {item.nutriscore ? <NutriScoreBadge grade={item.nutriscore} compact /> : null}
             </View>
+            <AllergenTag alerts={alertsFor({ name: item.name, ingredients: item.ingredients, allergens: item.allergens }, allergies)} />
             <View style={[styles.track, { backgroundColor: theme.fill }]}>
               <View style={[styles.fill, { backgroundColor: color, width: `${Math.round(meter * 100)}%` }]} />
             </View>

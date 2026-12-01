@@ -53,9 +53,19 @@ export interface FoodItem {
   categoryManual?: boolean;
   /** Nutri-Score Open Food Facts (A à E), absent si non noté. */
   nutriscore?: NutriScore;
+  /** Liste des ingrédients (Open Food Facts ou saisie à la main). */
+  ingredients?: string;
+  /** Allergènes détectés (clés de allergens.ts, « trace:… » pour les traces) ; absent si inconnus. */
+  allergens?: string[];
+  /** Jour d'ouverture (AAAA-MM-JJ) : le produit est entamé. */
+  openedAt?: string;
+  /** Durée de conservation après ouverture, en jours. */
+  afterOpeningDays?: number;
+  /** Date imprimée sur l'emballage, conservée quand expiryDate a été raccourcie par l'ouverture. */
+  printedExpiry?: string;
   quantity: number;
   location: Location;
-  /** Date d'expiration au format AAAA-MM-JJ (heure locale) */
+  /** Date d'expiration au format AAAA-MM-JJ (heure locale) : la plus proche entre l'emballage et la fin de conservation après ouverture. */
   expiryDate: string;
   addedAt: string;
   /** Date de rappel choisie (AAAA-MM-JJ) : remplace les rappels automatiques. */

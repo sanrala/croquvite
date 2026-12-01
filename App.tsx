@@ -46,6 +46,9 @@ import { UrgentBanner, RecipeIdea } from './src/components/UrgentBanner';
 import { suggestRecipes } from './src/recipes';
 import { buildBackup, mergeById } from './src/backupLogic';
 import { loadLog, saveLog } from './src/wasteLog';
+import { AllergenKey } from './src/allergens';
+import { loadAllergies, saveAllergies } from './src/allergyStorage';
+import { AllergiesScreen } from './src/screens/AllergiesScreen';
 import { addToLog, applyRemoval, expiredItems, expiringItems, LogEntry, makeEntry, Reason } from './src/wasteLogic';
 import type { ProduceEntry } from './src/produce';
 import { PrivacyScreen } from './src/screens/PrivacyScreen';
@@ -82,6 +85,7 @@ type Mode =
   | { type: 'produce' }
   | { type: 'reminders' }
   | { type: 'data' }
+  | { type: 'allergies' }
   | { type: 'recipe'; id: string }
   | { type: 'add'; barcode?: string; editing?: FoodItem }
   | { type: 'account' }
@@ -95,6 +99,10 @@ export default function App() {
   const [loaded, setLoaded] = useState(false);
   const [tab, setTab] = useState<Tab>('accueil');
   const [log, setLog] = useState<LogEntry[]>([]);
+  const [allergies, setAllergies] = useState<AllergenKey[]>([]);
+  useEffect(() => {
+    void loadAllergies().then(setAllergies);
+  }, []);
   const logRef = useRef<LogEntry[]>([]);
   const [mode, setMode] = useState<Mode>({ type: 'list' });
   /** Page « Bon à savoir » affichée par-dessus l'écran courant (le formulaire en cours reste intact). */
@@ -417,6 +425,11 @@ export default function App() {
       categoryManual: data.categoryManual || undefined,
       kind: data.kind,
       nutriscore: data.nutriscore,
+      ingredients: data.ingredients,
+      allergens: data.allergens,
+      openedAt: data.openedAt,
+      afterOpeningDays: data.afterOpeningDays,
+      printedExpiry: data.printedExpiry,
       reminderDate: data.reminderDate,
       quantity: data.quantity,
       location: data.location,
@@ -613,6 +626,19 @@ export default function App() {
     );
   }
 
+  if (mode.type === 'allergies') {
+    return screen(
+      <AllergiesScreen
+        selected={allergies}
+        onChange={(next) => {
+          setAllergies(next);
+          void saveAllergies(next);
+        }}
+        onBack={() => setMode({ type: 'list' })}
+      />,
+    );
+  }
+
   if (mode.type === 'reminders') {
     return screen(<RemindersScreen onBack={() => setMode({ type: 'list' })} />);
   }
@@ -636,6 +662,7 @@ export default function App() {
             onDelete={editing ? () => void handleDelete(editing) : undefined}
             onCancel={() => setMode({ type: 'list' })}
             onOpenInfo={(t) => setInfoTab(t ?? 'dates')}
+            allergies={allergies}
           />
         </View>
         {infoTab && <InfoScreen initialTab={infoTab} onClose={() => setInfoTab(null)} />}
@@ -763,6 +790,7 @@ export default function App() {
             onScan={() => setMode({ type: 'scan' })}
             onGuide={() => setInfoTab('dates')}
             onReminders={() => setMode({ type: 'reminders' })}
+            onAllergies={() => setMode({ type: 'allergies' })}
             onData={() => setMode({ type: 'data' })}
             onPrivacy={() => setMode({ type: 'privacy', from: 'list' })}
           />
@@ -781,6 +809,7 @@ export default function App() {
             onEdit={(item) => setMode({ type: 'add', editing: item })}
             onUse={(item, qty, reason) => void handleUse(item, qty, reason)}
             hideSummary
+            allergies={allergies}
             header={
               <View style={{ gap: 10, marginBottom: 6 }}>
                 <View style={[styles.seg, { backgroundColor: theme.fill }]} accessibilityRole="tablist">

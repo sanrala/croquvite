@@ -12,6 +12,8 @@ import {
   View,
 } from 'react-native';
 import { Text } from '../components/Text';
+import { AllergenAlert } from '../components/AllergenAlert';
+import { alertsFor, AllergenKey, hasAllergenData } from '../allergens';
 import { Button } from '../components/Button';
 import { NutriScoreBadge } from '../components/NutriScoreBadge';
 import type { InfoTab } from './InfoScreen';
@@ -22,7 +24,8 @@ import { offerCalendarFile } from '../calendarFile';
 import { guessKind, ProductKind } from '../productKind';
 import { produceEmoji } from '../produce';
 import { buildReminderIcs, icsFileName, REMINDER_DAYS } from '../reminderLogic';
-import { guessCategory, suggestExpiryDays } from '../shelfLife';
+import { effectiveExpiry } from '../openingLogic';
+import { guessCategory, suggestExpiryDays, suggestOpenedDays } from '../shelfLife';
 import { getKnownProduct } from '../storage';
 import { fonts, MAX_WIDTH, radius, useTheme } from '../theme';
 import { CATEGORY_EMOJI, CATEGORY_LABEL, Category, FoodItem, Location, LOCATION_LABEL } from '../types';
@@ -39,6 +42,12 @@ export interface ItemFormData {
   /** Nutri-Score Open Food Facts (A à E), absent si non noté. */
   nutriscore?: NutriScore;
   reminderDate?: string;
+  allergens?: string[];
+  ingredients?: string;
+  openedAt?: string;
+  afterOpeningDays?: number;
+  /** Date imprimée sur l'emballage (si expiryDate a été raccourcie par l'ouverture). */
+  printedExpiry?: string;
   quantity: number;
   location: Location;
   expiryDate: string;
@@ -53,6 +62,8 @@ interface Props {
   onCancel: () => void;
   /** Ouvre la page « Bon à savoir » (dates et Nutri-Score). */
   onOpenInfo?: (tab?: InfoTab) => void;
+  /** Allergies cochées dans les réglages. */
+  allergies?: AllergenKey[];
 }
 
 type LookupState = 'idle' | 'loading' | 'found' | 'notfound';
@@ -124,7 +135,7 @@ function DateField({ value, onChange, min, max }: { value: Date; onChange: (d: D
   );
 }
 
-export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDelete, onCancel, onOpenInfo }: Props) {
+export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDelete, onCancel, onOpenInfo, allergies = [] }: Props) {
   const theme = useTheme();
   const code = editing?.barcode ?? barcode;
 
@@ -138,13 +149,18 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
   const [dateTouched, setDateTouched] = useState(Boolean(editing));
   const [date, setDate] = useState<Date>(() =>
     editing
-      ? parseISODate(editing.expiryDate)
+      ? parseISODate(editing.printedExpiry ?? editing.expiryDate)
       : addDays(startOfToday(), suggestExpiryDays('', defaultLocation, 'autre')),
   );
   const [reminder, setReminder] = useState<Date | null>(() =>
     editing?.reminderDate ? parseISODate(editing.reminderDate) : null,
   );
   const [lookup, setLookup] = useState<LookupState>('idle');
+  const [ingredients, setIngredients] = useState(editing?.ingredients ?? '');
+  const [offAllergens, setOffAllergens] = useState<string[] | undefined>(editing?.allergens);
+  const [showIngredients, setShowIngredients] = useState(false);
+  const [opened, setOpened] = useState(Boolean(editing?.openedAt));
+  const [openDays, setOpenDays] = useState<number | undefined>(editing?.afterOpeningDays);
 
   const [manualCat, setManualCat] = useState<Category | undefined>(
     editing?.categoryManual ? editing.category : undefined,
@@ -157,11 +173,34 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
       ? (editing.category ?? guessCategory(name))
       : guessCategory(name, offTags));
 
+  const daysAfterOpening = openDays ?? suggestOpenedDays(name, category);
+  const openedAt = opened ? (editing?.openedAt ?? toISODate(startOfToday())) : undefined;
+  const finalExpiry = effectiveExpiry(toISODate(date), openedAt, opened ? daysAfterOpening : undefined);
+  const alerts = alertsFor({ name, ingredients, allergens: offAllergens }, allergies);
+  const allergenUnverified = allergies.length > 0 && lookup !== 'loading' && !hasAllergenData({ ingredients, allergens: offAllergens });
+  const shortened = opened && finalExpiry !== toISODate(date);
+
   // Date d'expiration suggérée tant que l'utilisateur ne l'a pas choisie lui-même.
   useEffect(() => {
     if (dateTouched) return;
     setDate(addDays(startOfToday(), suggestExpiryDays(name, location, category)));
   }, [name, location, category, dateTouched]);
+
+  // Produit déjà en stock sans ingrédients (scanné avant cette fonction) : on les récupère à l'ouverture de la fiche.
+  useEffect(() => {
+    if (!editing?.barcode || (editing.ingredients && editing.allergens)) return;
+    let cancelled = false;
+    setLookup('loading');
+    lookupBarcode(editing.barcode).then((info) => {
+      if (cancelled) return;
+      if (info?.ingredients) setIngredients((prev) => prev || info.ingredients!);
+      if (info?.allergens) setOffAllergens((prev) => prev ?? info.allergens);
+      setLookup('idle');
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [editing]);
 
   useEffect(() => {
     if (!barcode || editing) return;
@@ -181,6 +220,8 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
         lookupBarcode(barcode).then((info) => {
           if (cancelled || !info) return;
           if (info.nutriscore) setNutriscore(info.nutriscore);
+          if (info.ingredients) setIngredients((prev) => prev || info.ingredients!);
+          if (info.allergens) setOffAllergens((prev) => prev ?? info.allergens);
           if (info.categoryTags.length > 0) setOffTags(info.categoryTags);
         });
         return;
@@ -193,6 +234,8 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
         setImageUrl(info.imageUrl);
         setOffTags(info.categoryTags);
         setNutriscore(info.nutriscore);
+        setIngredients((prev) => prev || info.ingredients || '');
+        setOffAllergens(info.allergens);
         setLookup('found');
       } else {
         setLookup('notfound');
@@ -219,7 +262,7 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
       id: editing?.id,
       name: trimmed,
       location,
-      expiryDate: toISODate(date),
+      expiryDate: finalExpiry,
       reminderDate: reminder ? toISODate(reminder) : undefined,
     });
     offerCalendarFile(icsFileName(trimmed), ics);
@@ -237,7 +280,7 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
         notify('Rappel déjà passé', 'Choisissez une date de rappel à partir d’aujourd’hui.');
         return;
       }
-      if (reminder > date) {
+      if (toISODate(reminder) > finalExpiry) {
         notify('Rappel trop tardif', 'Le rappel doit être au plus tard le jour de l’expiration.');
         return;
       }
@@ -252,10 +295,15 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
       categoryTags: offTags,
       kind: guessKind(trimmed, offTags),
       nutriscore,
+      ingredients: ingredients.trim() || undefined,
+      allergens: offAllergens,
+      openedAt,
+      afterOpeningDays: opened ? daysAfterOpening : undefined,
+      printedExpiry: shortened ? toISODate(date) : undefined,
       reminderDate: reminder ? toISODate(reminder) : undefined,
       quantity,
       location,
-      expiryDate: toISODate(date),
+      expiryDate: finalExpiry,
     });
   };
 
@@ -329,6 +377,8 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
             })}
           </View>
         )}
+
+        <AllergenAlert alerts={alerts} unverified={allergenUnverified} />
 
         {lookup === 'found' && !editing && (
           <Text style={{ color: theme.ok }}>Produit reconnu — vérifiez le nom si besoin.</Text>
@@ -406,6 +456,31 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
           </Pressable>
         ) : null}
 
+        <Text style={[styles.label, { color: theme.muted }]}>Après ouverture</Text>
+        <View style={styles.row}>
+          <Button title="Fermé" variant={opened ? 'secondary' : 'primary'} onPress={() => setOpened(false)} style={{ flex: 1 }} />
+          <Button title="Déjà ouvert" variant={opened ? 'primary' : 'secondary'} onPress={() => setOpened(true)} style={{ flex: 1 }} />
+        </View>
+        {opened ? (
+          <>
+            <Text style={[styles.hintLabel, { color: theme.muted }]}>À consommer dans les… (voir la mention « après ouverture » de l’emballage)</Text>
+            <View style={styles.row}>
+              <Button title="−" variant="secondary" onPress={() => setOpenDays(Math.max(1, daysAfterOpening - 1))} style={styles.stepper} />
+              <Text style={[styles.qty, { color: theme.text }]}>{daysAfterOpening} j</Text>
+              <Button title="+" variant="secondary" onPress={() => setOpenDays(Math.min(365, daysAfterOpening + 1))} style={styles.stepper} />
+            </View>
+            <Text style={[styles.hintLabel, { color: shortened ? theme.warn : theme.muted }]}>
+              {shortened
+                ? `Ouvert aujourd’hui : à consommer avant le ${formatFR(finalExpiry)} (au lieu du ${formatFR(toISODate(date))}).`
+                : `La date de l’emballage (${formatFR(toISODate(date))}) arrive avant : elle reste la limite.`}
+            </Text>
+          </>
+        ) : (
+          <Text style={[styles.hintLabel, { color: theme.muted }]}>
+            Si le produit est déjà entamé, indiquez-le : la date limite sera raccourcie en conséquence.
+          </Text>
+        )}
+
         <Text style={[styles.label, { color: theme.muted }]}>Rappel</Text>
         {reminder ? (
           <>
@@ -432,6 +507,37 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
               Sur iPhone, un site ne peut pas envoyer de notification : le calendrier le fait à votre place, avec une alerte.
             </Text>
           </>
+        )}
+
+        <View style={[styles.ingHead, { backgroundColor: theme.card, borderColor: theme.border }]}>
+          <Text style={{ color: theme.text, fontSize: 15, fontWeight: '700', flex: 1 }}>Ingrédients</Text>
+          <Pressable onPress={() => setShowIngredients((v) => !v)} accessibilityRole="button" hitSlop={10}>
+            <Text style={{ color: theme.primary, fontSize: 13, fontWeight: '600' }}>
+              {showIngredients ? 'Terminé' : ingredients ? 'Modifier' : 'Ajouter'}
+            </Text>
+          </Pressable>
+        </View>
+        {showIngredients ? (
+          <TextInput
+            style={[...inputStyle, styles.ingInput]}
+            value={ingredients}
+            onChangeText={setIngredients}
+            multiline
+            placeholder="Recopiez-les depuis l’emballage si besoin"
+            placeholderTextColor={theme.muted}
+          />
+        ) : ingredients ? (
+          <Text style={{ color: theme.text, fontSize: 14, lineHeight: 20 }} selectable>
+            {ingredients}
+          </Text>
+        ) : (
+          <Text style={[styles.hintLabel, { color: theme.muted }]}>
+            {lookup === 'loading'
+              ? 'Recherche des ingrédients…'
+              : code
+                ? 'Pas d’ingrédients dans Open Food Facts pour ce produit.'
+                : 'Facultatif : touchez « Ajouter » pour les saisir.'}
+          </Text>
         )}
 
         <View style={styles.actions}>
@@ -463,4 +569,6 @@ const styles = StyleSheet.create({
   actions: { marginTop: 28, gap: 10 },
   infoCard: { flexDirection: 'row', alignItems: 'center', gap: 12, padding: 14, marginTop: 8, borderRadius: radius.sheet, borderWidth: 1 },
   infoIcon: { fontSize: 26 },
+  ingHead: { flexDirection: 'row', alignItems: 'center', padding: 14, marginTop: 16, borderRadius: radius.control, borderWidth: 1 },
+  ingInput: { minHeight: 110, paddingTop: 12, textAlignVertical: 'top' },
 });

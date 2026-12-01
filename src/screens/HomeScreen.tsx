@@ -20,12 +20,13 @@ interface Props {
   onScan: () => void;
   onGuide: () => void;
   onReminders: () => void;
+  onAllergies: () => void;
   onData: () => void;
   onPrivacy: () => void;
 }
 
 /** « Ce soir » : une recette à cuisiner avec ce qu'il y a dans le frigo et le placard, et l'état du stock en un coup d'œil. */
-export function HomeScreen({ items, toBuy, onOpenRecipe, onGo, onDiscardExpired, onScan, onGuide, onReminders, onData, onPrivacy }: Props) {
+export function HomeScreen({ items, toBuy, onOpenRecipe, onGo, onDiscardExpired, onScan, onGuide, onReminders, onAllergies, onData, onPrivacy }: Props) {
   const theme = useTheme();
   const { width } = useWindowDimensions();
   const wide = width >= WIDE_BREAKPOINT;
@@ -217,6 +218,7 @@ export function HomeScreen({ items, toBuy, onOpenRecipe, onGo, onDiscardExpired,
     <View style={styles.legal}>
       <Pressable onPress={onGuide} hitSlop={8}><Text style={[styles.legalText, { color: theme.muted }]}>Bon à savoir</Text></Pressable>
       <Pressable onPress={onReminders} hitSlop={8}><Text style={[styles.legalText, { color: theme.muted }]}>Rappels</Text></Pressable>
+      <Pressable onPress={onAllergies} hitSlop={8}><Text style={[styles.legalText, { color: theme.muted }]}>Allergies</Text></Pressable>
       <Pressable onPress={onData} hitSlop={8}><Text style={[styles.legalText, { color: theme.muted }]}>Stats et sauvegarde</Text></Pressable>
       <Pressable onPress={onPrivacy} hitSlop={8}><Text style={[styles.legalText, { color: theme.muted }]}>Confidentialité</Text></Pressable>
     </View>

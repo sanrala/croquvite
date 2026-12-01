@@ -131,3 +131,57 @@ export function suggestExpiryDays(name: string, location: Location, category: Ca
   const match = FRIDGE_OVERRIDES.find(([kw]) => hasKeyword(text, kw));
   return match ? match[1] : FRIDGE_DEFAULT[category];
 }
+
+/** Durées indicatives (jours) une fois le produit OUVERT — à remplacer par la mention de l'emballage. */
+const OPENED_OVERRIDES: [string, number][] = [
+  ['yaourt', 3],
+  ['lait', 4],
+  ['creme', 4],
+  ['fromage blanc', 4],
+  ['jambon', 3],
+  ['saucisson', 7],
+  ['lardons', 3],
+  ['compote', 4],
+  ['jus', 4],
+  ['thon', 2],
+  ['sardine', 2],
+  ['mais', 3],
+  ['haricots', 3],
+  ['petits pois', 3],
+  ['houmous', 4],
+  ['guacamole', 2],
+  ['pesto', 7],
+  ['coulis', 4],
+  ['passata', 4],
+  ['sauce tomate', 5],
+  ['sauce', 30],
+  ['ketchup', 60],
+  ['moutarde', 90],
+  ['mayonnaise', 30],
+  ['confiture', 30],
+  ['miel', 365],
+  ['pate a tartiner', 90],
+  ['beurre', 30],
+  ['fromage', 10],
+  ['mozzarella', 3],
+  ['soupe', 3],
+  ['plat', 3],
+];
+
+const OPENED_DEFAULT: Record<Category, number> = {
+  laitier: 5,
+  viande: 3,
+  poisson: 2,
+  'fruits-legumes': 4,
+  plat: 3,
+  boisson: 5,
+  epicerie: 14,
+  autre: 7,
+};
+
+/** Durée de conservation suggérée après ouverture (jours). */
+export function suggestOpenedDays(name: string, category: Category): number {
+  const text = normalize(name);
+  const found = OPENED_OVERRIDES.find(([kw]) => hasKeyword(text, kw));
+  return found ? found[1] : OPENED_DEFAULT[category];
+}
