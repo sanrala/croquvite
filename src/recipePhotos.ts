@@ -56,34 +56,49 @@ export async function fetchThumbnails(titles: string[]): Promise<Record<string, 
 }
 
 /** Photo « de famille » pour une recette sans article de plat : on part du titre (pâtes, gratin, soupe…). */
-const GENERIC: [RegExp, string][] = [
-  [/p[aâ]tes|spaghetti|tagliatelle|macaroni|penne/i, 'Spaghetti'],
-  [/gratin/i, 'Gratin dauphinois'],
-  [/soupe|velout/i, 'Soupe de légumes'],
-  [/salade/i, 'Salade composée'],
-  [/poulet/i, 'Poulet rôti'],
-  [/riz/i, 'Riz cantonais'],
-  [/omelette|oeuf|œuf/i, 'Omelette'],
+const GENERIC: [RegExp, string[]][] = [
+  [/p[aâ]tes|spaghetti|tagliatelle|macaroni|penne/i, ['Spaghetti', 'Pâtes alimentaires', 'Tagliatelle']],
+  [/gratin/i, ['Gratin dauphinois', 'Gratin', 'Gratin de pâtes']],
+  [/soupe|velout|potage/i, ['Soupe de légumes', 'Potage', 'Soupe', 'Velouté (cuisine)', 'Velouté']],
+  [/salade/i, ['Salade composée', 'Salade', 'Salade verte']],
+  [/poulet/i, ['Poulet rôti', 'Poulet', 'Poulet frit']],
+  [/riz/i, ['Riz cantonais', 'Riz', 'Riz sauté']],
+  [/wok|sauté|poêlée|poelee/i, ['Sauté de bœuf', 'Poêlée', 'Wok (cuisine)', 'Cuisine chinoise']],
+  [/haricot|l[ée]gumes/i, ['Légume', 'Légumes', 'Ratatouille']],
+  [/tarte|quiche/i, ['Quiche', 'Tarte salée', 'Tarte']],
+  [/g[âa]teau|cake|muffin|brownie|cookie/i, ['Gâteau', 'Dessert']],
+  [/omelette|oeuf|œuf/i, ['Omelette', 'Œuf (aliment)', 'Œuf dur']],
 ];
 
-export const GENERIC_TITLES = GENERIC.map(([, t]) => t);
+export const GENERIC_TITLES = GENERIC.flatMap(([, t]) => t);
 
-/** Titre générique d'une recette, ou undefined. */
+/** Titres génériques d'une recette (du plus précis au plus large). */
+export function genericTitles(recipeTitle: string): string[] {
+  return GENERIC.find(([re]) => re.test(recipeTitle))?.[1] ?? [];
+}
+
+/** Compatibilité : premier titre générique. */
 export function genericTitle(recipeTitle: string): string | undefined {
-  return GENERIC.find(([re]) => re.test(recipeTitle))?.[1];
+  return genericTitles(recipeTitle)[0];
 }
 
 /** Associe chaque recette à la photo de son plat ; à défaut, à celle du type de plat. Jamais de recherche libre (trop de hors-sujet). */
 export function pickPhotos(thumbs: Record<string, string>, recipes: { id: string; title: string }[] = RECIPES): PhotoMap {
   const map: PhotoMap = {};
   for (const r of recipes) {
-    const specific = (PHOTO_TITLES[r.id] ?? []).find((x) => thumbs[x]);
-    const generic = genericTitle(r.title);
-    const t = specific ?? (generic && thumbs[generic] ? generic : undefined);
+    const t = [...(PHOTO_TITLES[r.id] ?? []), ...genericTitles(r.title)].find((x) => thumbs[x]);
     if (t) map[r.id] = thumbs[t];
   }
   return map;
 }
+
+const allTitles = () => [...new Set([...Object.values(PHOTO_TITLES).flat(), ...GENERIC_TITLES])];
+const titlesSig = () => {
+  const t = allTitles().join('|');
+  let h = 0;
+  for (let i = 0; i < t.length; i++) h = (h * 31 + t.charCodeAt(i)) | 0;
+  return `${t.length}:${h}`;
+};
 
 async function start() {
   if (started) return;
@@ -91,15 +106,16 @@ async function start() {
   try {
     const raw = await AsyncStorage.getItem(KEY);
     if (raw) {
-      const cached = JSON.parse(raw) as { at: number; map: PhotoMap };
+      const cached = JSON.parse(raw) as { at: number; map: PhotoMap; sig?: string };
       photos = { ...cached.map, ...PHOTO_OVERRIDES };
       emit();
-      if (Date.now() - cached.at < TTL_MS) return;
+      // Cache valable seulement si la liste des titres n'a pas changé (nouvelles recettes => on retélécharge).
+      if (cached.sig === titlesSig() && Date.now() - cached.at < TTL_MS) return;
     }
   } catch {
     // cache illisible : on retélécharge
   }
-  const titles = [...new Set([...Object.values(PHOTO_TITLES).flat(), ...GENERIC_TITLES])];
+  const titles = allTitles();
   const map = pickPhotos(await fetchThumbnails(titles));
   if (Object.keys(map).length === 0) {
     started = false; // aucun résultat (hors ligne) : nouvel essai au prochain affichage
@@ -108,7 +124,7 @@ async function start() {
   photos = { ...map, ...PHOTO_OVERRIDES };
   emit();
   try {
-    await AsyncStorage.setItem(KEY, JSON.stringify({ at: Date.now(), map }));
+    await AsyncStorage.setItem(KEY, JSON.stringify({ at: Date.now(), map, sig: titlesSig() }));
   } catch {
     // facultatif
   }
