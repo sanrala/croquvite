@@ -23,6 +23,7 @@ interface Props {
   hideSummary?: boolean;
   /** Allergies cochées dans les réglages. */
   allergies?: AllergenKey[];
+  allergyTraces?: boolean;
 }
 
 type Row =
@@ -38,7 +39,7 @@ function countdown(iso: string): { value: string; unit: string } {
   return { value: String(n), unit: n === 1 ? 'jour' : 'jours' };
 }
 
-export function InventoryScreen({ items, emptyText, onEdit, onUse, header, hideSummary, allergies = [] }: Props) {
+export function InventoryScreen({ items, emptyText, onEdit, onUse, header, hideSummary, allergies = [], allergyTraces = false }: Props) {
   const theme = useTheme();
   const [removing, setRemoving] = useState<FoodItem | null>(null);
   const { width } = useWindowDimensions();
@@ -113,7 +114,7 @@ export function InventoryScreen({ items, emptyText, onEdit, onUse, header, hideS
               </Text>
               {item.nutriscore ? <NutriScoreBadge grade={item.nutriscore} compact /> : null}
             </View>
-            <AllergenTag alerts={alertsFor({ name: item.name, ingredients: item.ingredients, allergens: item.allergens }, allergies)} />
+            <AllergenTag alerts={alertsFor({ name: item.name, ingredients: item.ingredients, allergens: item.allergens }, allergies, allergyTraces)} />
             <View style={[styles.track, { backgroundColor: theme.fill }]}>
               <View style={[styles.fill, { backgroundColor: color, width: `${Math.round(meter * 100)}%` }]} />
             </View>

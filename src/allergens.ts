@@ -78,9 +78,12 @@ export function detectAllergens(p: DetectInput): Map<AllergenKey, Presence> {
     found.set(k, presence);
   };
 
+  // Quand la liste d'ingrédients est connue, elle seule décide de ce que le produit « contient » ;
+  // les allergènes d'Open Food Facts ne servent que s'il n'y a pas d'ingrédients.
+  const hasText = Boolean(p.ingredients?.trim());
   for (const a of p.allergens ?? []) {
     if (a.startsWith(TRACE_PREFIX)) add(a.slice(TRACE_PREFIX.length) as AllergenKey, 'traces');
-    else add(a as AllergenKey, 'contains');
+    else if (!hasText) add(a as AllergenKey, 'contains');
   }
 
   // Le texte « peut contenir… » ne compte que comme traces.
@@ -117,8 +120,8 @@ export interface Alerts {
   traces: AllergenInfo[];
 }
 
-/** Allergènes du produit qui concernent la personne (ceux qu'elle a cochés). */
-export function alertsFor(p: DetectInput, selected: AllergenKey[]): Alerts {
+/** Allergènes du produit qui concernent la personne (ceux qu'elle a cochés). Les traces (« peut contenir ») ne comptent que si `withTraces`. */
+export function alertsFor(p: DetectInput, selected: AllergenKey[], withTraces = false): Alerts {
   const out: Alerts = { contains: [], traces: [] };
   if (selected.length === 0) return out;
   const found = detectAllergens(p);
@@ -126,7 +129,7 @@ export function alertsFor(p: DetectInput, selected: AllergenKey[]): Alerts {
     if (!selected.includes(a.key)) continue;
     const presence = found.get(a.key);
     if (presence === 'contains') out.contains.push(a);
-    else if (presence === 'traces') out.traces.push(a);
+    else if (presence === 'traces' && withTraces) out.traces.push(a);
   }
   return out;
 }

@@ -20,3 +20,21 @@ export async function saveAllergies(keys: AllergenKey[]): Promise<void> {
     // facultatif
   }
 }
+
+const TRACES_KEY = 'croquvite:allergies-traces:v1';
+
+export async function loadTraces(): Promise<boolean> {
+  try {
+    return (await AsyncStorage.getItem(TRACES_KEY)) === '1';
+  } catch {
+    return false;
+  }
+}
+
+export async function saveTraces(on: boolean): Promise<void> {
+  try {
+    await AsyncStorage.setItem(TRACES_KEY, on ? '1' : '0');
+  } catch {
+    // facultatif
+  }
+}

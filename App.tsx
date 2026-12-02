@@ -47,7 +47,8 @@ import { suggestRecipes } from './src/recipes';
 import { buildBackup, mergeById } from './src/backupLogic';
 import { loadLog, saveLog } from './src/wasteLog';
 import { AllergenKey } from './src/allergens';
-import { loadAllergies, saveAllergies } from './src/allergyStorage';
+import { lookupBarcode } from './src/openFoodFacts';
+import { loadAllergies, loadTraces, saveAllergies, saveTraces } from './src/allergyStorage';
 import { AllergiesScreen } from './src/screens/AllergiesScreen';
 import { addToLog, applyRemoval, expiredItems, expiringItems, LogEntry, makeEntry, Reason } from './src/wasteLogic';
 import type { ProduceEntry } from './src/produce';
@@ -100,8 +101,10 @@ export default function App() {
   const [tab, setTab] = useState<Tab>('accueil');
   const [log, setLog] = useState<LogEntry[]>([]);
   const [allergies, setAllergies] = useState<AllergenKey[]>([]);
+  const [allergyTraces, setAllergyTraces] = useState(false);
   useEffect(() => {
     void loadAllergies().then(setAllergies);
+    void loadTraces().then(setAllergyTraces);
   }, []);
   const logRef = useRef<LogEntry[]>([]);
   const [mode, setMode] = useState<Mode>({ type: 'list' });
@@ -351,6 +354,35 @@ export default function App() {
     if (space) pushDiff(space, 'items', prev, next, stripItem).catch(() => setSync('error'));
     else if (userRef.current) void setMergePending(true); // espace pas encore connu : envoyé au prochain démarrage
   };
+
+  // Allergies cochées : on complète en arrière-plan les produits déjà en stock qui n'ont ni ingrédients ni allergènes
+  // (scannés avant cette fonction). Un produit à la fois, 30 au plus par session ; nécessite du réseau.
+  const enrichedRef = useRef<Set<string>>(new Set());
+  useEffect(() => {
+    if (allergies.length === 0 || !loaded) return;
+    let cancelled = false;
+    (async () => {
+      const todo = itemsRef.current
+        .filter((i) => i.barcode && !i.ingredients && i.allergens === undefined && !enrichedRef.current.has(i.id))
+        .slice(0, 30);
+      for (const it of todo) {
+        const info = await lookupBarcode(it.barcode!);
+        if (cancelled) return;
+        enrichedRef.current.add(it.id);
+        if (!info || (!info.ingredients && !info.allergens)) continue;
+        const cur = itemsRef.current;
+        if (!cur.some((i) => i.id === it.id)) continue;
+        await persist(
+          cur.map((i) => (i.id === it.id ? { ...i, ingredients: i.ingredients ?? info.ingredients, allergens: i.allergens ?? info.allergens } : i)),
+        );
+        await new Promise((r) => setTimeout(r, 300));
+      }
+    })();
+    return () => {
+      cancelled = true;
+    };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [allergies, items.length, loaded]);
 
   const handleAddProduce = async (entries: ProduceEntry[]) => {
     let next = [...itemsRef.current];
@@ -630,6 +662,11 @@ export default function App() {
     return screen(
       <AllergiesScreen
         selected={allergies}
+        traces={allergyTraces}
+        onTraces={(on) => {
+          setAllergyTraces(on);
+          void saveTraces(on);
+        }}
         onChange={(next) => {
           setAllergies(next);
           void saveAllergies(next);
@@ -663,6 +700,7 @@ export default function App() {
             onCancel={() => setMode({ type: 'list' })}
             onOpenInfo={(t) => setInfoTab(t ?? 'dates')}
             allergies={allergies}
+            allergyTraces={allergyTraces}
           />
         </View>
         {infoTab && <InfoScreen initialTab={infoTab} onClose={() => setInfoTab(null)} />}
@@ -810,6 +848,7 @@ export default function App() {
             onUse={(item, qty, reason) => void handleUse(item, qty, reason)}
             hideSummary
             allergies={allergies}
+            allergyTraces={allergyTraces}
             header={
               <View style={{ gap: 10, marginBottom: 6 }}>
                 <View style={[styles.seg, { backgroundColor: theme.fill }]} accessibilityRole="tablist">

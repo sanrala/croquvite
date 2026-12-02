@@ -8,10 +8,12 @@ import { MAX_WIDTH, radius, useTheme } from '../theme';
 interface Props {
   selected: AllergenKey[];
   onChange: (next: AllergenKey[]) => void;
+  traces: boolean;
+  onTraces: (on: boolean) => void;
   onBack: () => void;
 }
 
-export function AllergiesScreen({ selected, onChange, onBack }: Props) {
+export function AllergiesScreen({ selected, onChange, traces, onTraces, onBack }: Props) {
   const theme = useTheme();
   const toggle = (k: AllergenKey) => onChange(selected.includes(k) ? selected.filter((x) => x !== k) : [...selected, k]);
 
@@ -40,6 +42,18 @@ export function AllergiesScreen({ selected, onChange, onBack }: Props) {
             />
           </View>
         ))}
+      </View>
+
+      <View style={[styles.card, { backgroundColor: theme.card, borderColor: theme.border }]}>
+        <View style={styles.row}>
+          <View style={{ flex: 1, gap: 2 }}>
+            <Text style={{ color: theme.text, fontWeight: '700', fontSize: 15 }}>Signaler aussi les traces</Text>
+            <Text style={{ color: theme.muted, fontSize: 12, lineHeight: 17 }}>
+              Mention « peut contenir… » déclarée par le fabricant. Désactivé : seuls les ingrédients comptent.
+            </Text>
+          </View>
+          <Switch value={traces} onValueChange={onTraces} accessibilityLabel="Signaler aussi les traces" trackColor={{ true: theme.primary }} />
+        </View>
       </View>
 
       <View style={[styles.card, styles.note, { backgroundColor: theme.warnSoft, borderColor: theme.warn }]}>

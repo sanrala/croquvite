@@ -64,6 +64,8 @@ interface Props {
   onOpenInfo?: (tab?: InfoTab) => void;
   /** Allergies cochées dans les réglages. */
   allergies?: AllergenKey[];
+  /** Signaler aussi les traces (« peut contenir »). */
+  allergyTraces?: boolean;
 }
 
 type LookupState = 'idle' | 'loading' | 'found' | 'notfound';
@@ -135,7 +137,7 @@ function DateField({ value, onChange, min, max }: { value: Date; onChange: (d: D
   );
 }
 
-export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDelete, onCancel, onOpenInfo, allergies = [] }: Props) {
+export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDelete, onCancel, onOpenInfo, allergies = [], allergyTraces = false }: Props) {
   const theme = useTheme();
   const code = editing?.barcode ?? barcode;
 
@@ -176,7 +178,7 @@ export function AddItemScreen({ barcode, editing, defaultLocation, onSave, onDel
   const daysAfterOpening = openDays ?? suggestOpenedDays(name, category);
   const openedAt = opened ? (editing?.openedAt ?? toISODate(startOfToday())) : undefined;
   const finalExpiry = effectiveExpiry(toISODate(date), openedAt, opened ? daysAfterOpening : undefined);
-  const alerts = alertsFor({ name, ingredients, allergens: offAllergens }, allergies);
+  const alerts = alertsFor({ name, ingredients, allergens: offAllergens }, allergies, allergyTraces);
   const allergenUnverified = allergies.length > 0 && lookup !== 'loading' && !hasAllergenData({ ingredients, allergens: offAllergens });
   const shortened = opened && finalExpiry !== toISODate(date);
 
